@@ -1,0 +1,177 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { APP_NAME, APP_VERSION } from '@/appInfo'
+import { Button, Card, SegmentedControl } from '@/components/ui'
+import { db } from '@/db/boundlessDb'
+import { addDemoBooks } from '@/dev/demoData'
+import { useSettings } from '@/hooks/useSettings'
+import {
+  FONT_SIZE_RANGE,
+  LINE_HEIGHT_RANGE,
+  type ReaderTheme,
+  type ThemeMode,
+} from '@/models/settings'
+
+const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+]
+
+const READER_THEME_OPTIONS: { value: ReaderTheme; label: string }[] = [
+  { value: 'light', label: 'Light' },
+  { value: 'sepia', label: 'Sepia' },
+  { value: 'dark', label: 'Dark' },
+]
+
+export default function SettingsScreen() {
+  const { settings, update } = useSettings()
+
+  return (
+    <div className="space-y-6">
+      <h1 className="font-serif text-2xl font-semibold">Settings</h1>
+
+      <Card title="Appearance">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-sm">App theme</span>
+          <SegmentedControl
+            label="App theme"
+            value={settings.themeMode}
+            options={THEME_OPTIONS}
+            onChange={(themeMode) => void update({ themeMode })}
+          />
+        </div>
+      </Card>
+
+      <Card title="Reading defaults">
+        <div className="space-y-4">
+          <label className="block text-sm">
+            <span className="mb-1 flex justify-between">
+              <span>Font size</span>
+              <span className="text-muted">{settings.reader.fontSize}px</span>
+            </span>
+            <input
+              type="range"
+              className="w-full accent-accent"
+              min={FONT_SIZE_RANGE.min}
+              max={FONT_SIZE_RANGE.max}
+              step={FONT_SIZE_RANGE.step}
+              value={settings.reader.fontSize}
+              onChange={(e) => void update({ reader: { fontSize: Number(e.target.value) } })}
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 flex justify-between">
+              <span>Line height</span>
+              <span className="text-muted">{settings.reader.lineHeight.toFixed(1)}</span>
+            </span>
+            <input
+              type="range"
+              className="w-full accent-accent"
+              min={LINE_HEIGHT_RANGE.min}
+              max={LINE_HEIGHT_RANGE.max}
+              step={LINE_HEIGHT_RANGE.step}
+              value={settings.reader.lineHeight}
+              onChange={(e) => void update({ reader: { lineHeight: Number(e.target.value) } })}
+            />
+          </label>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-sm">Reader theme</span>
+            <SegmentedControl
+              label="Reader theme"
+              value={settings.reader.theme}
+              options={READER_THEME_OPTIONS}
+              onChange={(theme) => void update({ reader: { theme } })}
+            />
+          </div>
+          <p className="text-xs text-muted">These apply to new reading sessions. The reader itself arrives in Phase 2.</p>
+        </div>
+      </Card>
+
+      <Card title="Backup &amp; restore">
+        <p className="mb-3 text-sm text-muted">
+          Save your library details, reading progress, bookmarks, tags and settings to a JSON file — and bring them back
+          on any device.
+        </p>
+        <Link
+          to="/settings/backup"
+          className="inline-block rounded-lg border border-border bg-panel px-4 py-2 text-sm font-medium hover:opacity-80"
+        >
+          Open backup &amp; restore
+        </Link>
+      </Card>
+
+      <Card title="Cloud sync (Cloudflare R2)">
+        <p className="text-sm text-muted">
+          Not set up. Optional sync through your own Cloudflare account arrives in Phase 4 — it stays switched off until
+          you configure it. Nothing is ever uploaded without that.
+        </p>
+        <div className="mt-3">
+          <Button disabled>Configure sync (coming in Phase 4)</Button>
+        </div>
+      </Card>
+
+      <StorageCard />
+
+      {import.meta.env.DEV && (
+        <Card title="Developer (dev builds only)">
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => void addDemoBooks(db)}>Add demo books</Button>
+          </div>
+        </Card>
+      )}
+
+      <p className="text-center text-xs text-muted">
+        {APP_NAME} PWA {APP_VERSION} · everything stays on this device
+      </p>
+    </div>
+  )
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
+  return `${(bytes / 1024 ** 3).toFixed(2)} GB`
+}
+
+/**
+ * Browsers may evict an offline app's data when the disk is low unless the app
+ * is granted "persistent storage". For a library you care about, ask for it.
+ */
+function StorageCard() {
+  const [usage, setUsage] = useState<{ used: number; quota: number } | null>(null)
+  const [persisted, setPersisted] = useState<boolean | null>(null)
+  const supported = typeof navigator !== 'undefined' && !!navigator.storage
+
+  useEffect(() => {
+    if (!supported) return
+    void navigator.storage.estimate().then((e) => setUsage({ used: e.usage ?? 0, quota: e.quota ?? 0 }))
+    void navigator.storage.persisted?.().then(setPersisted)
+  }, [supported])
+
+  async function requestPersistence() {
+    setPersisted(await navigator.storage.persist())
+  }
+
+  return (
+    <Card title="Storage">
+      {!supported ? (
+        <p className="text-sm text-muted">This browser does not report storage information.</p>
+      ) : (
+        <div className="space-y-2 text-sm">
+          <p>
+            Using {usage ? formatBytes(usage.used) : '…'}
+            {usage && usage.quota > 0 ? ` of about ${formatBytes(usage.quota)} available` : ''}.
+          </p>
+          <p className="text-muted">
+            {persisted
+              ? 'Protected: the browser will not clear your library when disk space runs low.'
+              : 'Not protected: if the device runs very low on space, the browser may clear this app’s data. Ask for protection to prevent that.'}
+          </p>
+          {persisted === false && <Button onClick={() => void requestPersistence()}>Protect my library</Button>}
+        </div>
+      )}
+    </Card>
+  )
+}

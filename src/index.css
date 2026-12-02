@@ -1,0 +1,77 @@
+@import 'tailwindcss';
+
+/*
+ * Theme tokens. Components use the Tailwind names (bg-surface, text-muted, ...)
+ * and never hard-code colours, so light / dark switching is one attribute:
+ * <html data-theme="dark">.
+ */
+:root,
+:root[data-theme='light'] {
+  --bg: #f6f1e7;
+  --surface: #fffdf8;
+  --panel: #efe7d6;
+  --border: #d9cfba;
+  --text: #2a2218;
+  --muted: #7a6e5a;
+  --accent: #a87b12;
+  --accent-contrast: #fffdf8;
+  --danger: #b3412f;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #0f0c07;
+  --surface: #17120a;
+  --panel: #211a0f;
+  --border: #35291a;
+  --text: #f1e9d8;
+  --muted: #a39679;
+  --accent: #d4a52a;
+  --accent-contrast: #17120a;
+  --danger: #e0715f;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-panel: var(--panel);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-contrast: var(--accent-contrast);
+  --color-danger: var(--danger);
+  --font-sans: 'Segoe UI', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
