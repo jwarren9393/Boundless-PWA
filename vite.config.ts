@@ -34,7 +34,9 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // .mjs = the PDF engine's worker; cached so PDFs open offline too.
+        globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff2}'],
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallback: '/index.html',
       },
       // The dev-time service worker makes "why is my change not showing?" bugs.
@@ -51,7 +53,9 @@ export default defineConfig({
   preview: { port: 4174, strictPort: true },
   test: {
     environment: 'node',
-    include: ['src/**/*.{test,spec}.ts'],
+    // Pure-logic tests run in plain Node; tests that need a DOM opt in with
+    // a `// @vitest-environment happy-dom` comment at the top of the file.
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
     setupFiles: ['src/test/setup.ts'],
   },
 })

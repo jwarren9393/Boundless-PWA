@@ -2,11 +2,15 @@
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 export type ReaderTheme = 'light' | 'sepia' | 'dark'
+export type ReaderFont = 'serif' | 'palatino' | 'sans' | 'mono'
+export type ReaderMargin = 'narrow' | 'normal' | 'wide'
 export type LibraryViewMode = 'grid' | 'compact' | 'list' | 'bookshelf'
 export type LibrarySortMode = 'recent' | 'title' | 'author' | 'progress'
 
 export const THEME_MODES: readonly ThemeMode[] = ['system', 'light', 'dark']
 export const READER_THEMES: readonly ReaderTheme[] = ['light', 'sepia', 'dark']
+export const READER_FONTS: readonly ReaderFont[] = ['serif', 'palatino', 'sans', 'mono']
+export const READER_MARGINS: readonly ReaderMargin[] = ['narrow', 'normal', 'wide']
 export const LIBRARY_VIEW_MODES: readonly LibraryViewMode[] = ['grid', 'compact', 'list', 'bookshelf']
 export const LIBRARY_SORT_MODES: readonly LibrarySortMode[] = ['recent', 'title', 'author', 'progress']
 
@@ -18,6 +22,8 @@ export interface ReaderDefaults {
   fontSize: number
   lineHeight: number
   theme: ReaderTheme
+  fontFamily: ReaderFont
+  margin: ReaderMargin
 }
 
 export interface AppSettings {
@@ -31,7 +37,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   themeMode: 'system',
   libraryViewMode: 'grid',
   librarySortMode: 'recent',
-  reader: { fontSize: 18, lineHeight: 1.6, theme: 'sepia' },
+  reader: { fontSize: 18, lineHeight: 1.6, theme: 'sepia', fontFamily: 'serif', margin: 'normal' },
 }
 
 function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
@@ -61,6 +67,8 @@ export function normalizeSettings(raw: unknown): AppSettings {
         clampNumber(reader.lineHeight, LINE_HEIGHT_RANGE.min, LINE_HEIGHT_RANGE.max, d.reader.lineHeight) * 10,
       ) / 10,
       theme: pick(reader.theme, READER_THEMES, d.reader.theme),
+      fontFamily: pick(reader.fontFamily, READER_FONTS, d.reader.fontFamily),
+      margin: pick(reader.margin, READER_MARGINS, d.reader.margin),
     },
   }
 }

@@ -1,6 +1,7 @@
 import {
   clampProgress,
   normalizeTags,
+  type Bookmark,
   type BookRecord,
   type ReadingState,
 } from '@/models/book'
@@ -85,17 +86,73 @@ export async function saveReadingPosition(
   position: { chapterIndex: number; charOffset: number; progress: number },
   now: number = Date.now(),
 ): Promise<ReadingState> {
-  const current = await getReadingState(database, bookId)
-  const next: ReadingState = {
-    ...current,
-    chapterIndex: Math.max(0, Math.floor(position.chapterIndex)),
-    charOffset: Math.max(0, Math.floor(position.charOffset)),
-    progress: clampProgress(position.progress),
-    lastOpenedAt: now,
-    updatedAt: now,
-  }
-  await database.readingState.put(next)
-  return next
+  return database.transaction('rw', database.readingState, async () => {
+    const current = await getReadingState(database, bookId)
+    const next: ReadingState = {
+      ...current,
+      chapterIndex: Math.max(0, Math.floor(position.chapterIndex)),
+      charOffset: Math.max(0, Math.floor(position.charOffset)),
+      progress: clampProgress(position.progress),
+      lastOpenedAt: now,
+      updatedAt: now,
+    }
+    await database.readingState.put(next)
+    return next
+  })
+}
+
+// ---------- bookmarks ----------
+
+export const MAX_BOOKMARK_LABEL = 120
+
+function cleanLabel(label: string | undefined): string | undefined {
+  const t = label?.replace(/\s+/g, ' ').trim().slice(0, MAX_BOOKMARK_LABEL)
+  return t ? t : undefined
+}
+
+/** Adds a bookmark at a character position. Positions are never page numbers, so they survive resizing. */
+export async function addBookmark(
+  database: BoundlessDatabase,
+  bookId: string,
+  at: { chapterIndex: number; charOffset: number; label?: string },
+  now: number = Date.now(),
+  id: string = crypto.randomUUID(),
+): Promise<ReadingState> {
+  return database.transaction('rw', database.readingState, async () => {
+    const current = await getReadingState(database, bookId)
+    const bookmark: Bookmark = {
+      id,
+      chapterIndex: Math.max(0, Math.floor(at.chapterIndex)),
+      charOffset: Math.max(0, Math.floor(at.charOffset)),
+      createdAt: now,
+    }
+    const label = cleanLabel(at.label)
+    if (label) bookmark.label = label
+    const next: ReadingState = { ...current, bookmarks: [...current.bookmarks, bookmark], updatedAt: now }
+    await database.readingState.put(next)
+    return next
+  })
+}
+
+export async function removeBookmark(
+  database: BoundlessDatabase,
+  bookId: string,
+  bookmarkId: string,
+  now: number = Date.now(),
+): Promise<ReadingState> {
+  return database.transaction('rw', database.readingState, async () => {
+    const current = await getReadingState(database, bookId)
+    const bookmarks = current.bookmarks.filter((b) => b.id !== bookmarkId)
+    if (bookmarks.length === current.bookmarks.length) return current
+    const next: ReadingState = { ...current, bookmarks, updatedAt: now }
+    await database.readingState.put(next)
+    return next
+  })
+}
+
+/** Bookmarks in reading order (chapter, then offset). */
+export function sortBookmarks(bookmarks: readonly Bookmark[]): Bookmark[] {
+  return [...bookmarks].sort((a, b) => a.chapterIndex - b.chapterIndex || a.charOffset - b.charOffset)
 }
 
 // ---------- settings ----------

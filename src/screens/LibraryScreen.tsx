@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '@/db/boundlessDb'
-import { EmptyState } from '@/components/ui'
+import { useRef, useState } from 'react'
+import { Button, EmptyState, Notice } from '@/components/ui'
+import { importBookFile, type ImportResult } from '@/library/quickImport'
 import type { BookRecord, ReadingState } from '@/models/book'
 
 interface LibraryRow {
@@ -33,11 +35,14 @@ export default function LibraryScreen() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-serif text-2xl font-semibold">Library</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-serif text-2xl font-semibold">Library</h1>
+        <AddBooksButton />
+      </div>
 
       {rows === undefined ? null : rows.length === 0 ? (
         <EmptyState icon="📚" title="Your library is empty">
-          Importing books (EPUB, TXT, PDF) arrives in a later phase. You can already{' '}
+          Use “Add books” to pick EPUB, TXT or PDF files (folder import, series shelves and covers arrive in Phase 3). You can also{' '}
           <Link to="/settings/backup" className="text-accent underline">
             restore a backup
           </Link>{' '}
@@ -86,6 +91,64 @@ export default function LibraryScreen() {
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  )
+}
+
+const STATUS_TEXT: Record<ImportResult['status'], string> = {
+  added: 'added',
+  reattached: 'file re-attached to your saved progress',
+  exists: 'already in your library',
+  unsupported: 'not supported',
+  error: 'could not be read',
+}
+
+/**
+ * Phase 2: a basic file picker so there is something to read.
+ * (Folder import, drag-and-drop, series/author metadata and covers come in Phase 3.)
+ */
+function AddBooksButton() {
+  const input = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [results, setResults] = useState<ImportResult[]>([])
+
+  async function onPick(files: FileList | null) {
+    if (!files || files.length === 0) return
+    setBusy(true)
+    setResults([])
+    const out: ImportResult[] = []
+    for (const file of Array.from(files)) {
+      out.push(await importBookFile(db, file))
+      setResults(out.slice())
+    }
+    setBusy(false)
+    if (input.current) input.current.value = ''
+  }
+
+  return (
+    <div className="flex flex-col items-end gap-2">
+      <input
+        ref={input}
+        type="file"
+        multiple
+        hidden
+        accept=".epub,.txt,.text,.pdf,application/epub+zip,text/plain,application/pdf"
+        onChange={(e) => void onPick(e.target.files)}
+        data-testid="add-books-input"
+      />
+      <Button variant="primary" disabled={busy} onClick={() => input.current?.click()}>
+        {busy ? 'Adding…' : 'Add books'}
+      </Button>
+      {results.length > 0 && (
+        <div className="w-full max-w-md space-y-1" aria-live="polite">
+          {results.map((r, i) => (
+            <Notice key={i} tone={r.status === 'error' || r.status === 'unsupported' ? 'error' : 'success'}>
+              <strong>{r.book?.title ?? r.fileName}</strong>: {STATUS_TEXT[r.status]}
+              {r.message ? ` — ${r.message}` : ''}
+            </Notice>
+          ))}
+        </div>
       )}
     </div>
   )

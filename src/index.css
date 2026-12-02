@@ -75,3 +75,110 @@ button:disabled {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* ------------------------------------------------------------------ *
+ * Reader (Phase 2)
+ * Reader themes re-declare the same colour tokens, so every Tailwind class
+ * inside the reader (bg-surface, text-muted, ...) follows the reader theme.
+ * ------------------------------------------------------------------ */
+.reader-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-tap-highlight-color: transparent;
+}
+.reader-root[data-reader-theme='light'] {
+  --bg: #ffffff; --surface: #f7f6f2; --panel: #ebe9e2; --border: #d6d3ca;
+  --text: #1d1c1a; --muted: #67645b; --accent: #9a6f0c; --accent-contrast: #ffffff; --danger: #b3412f;
+  color-scheme: light;
+}
+.reader-root[data-reader-theme='sepia'] {
+  --bg: #f4ecd8; --surface: #faf3e1; --panel: #eadfc3; --border: #d3c4a0;
+  --text: #3b2f1e; --muted: #7a6a4d; --accent: #8a5a12; --accent-contrast: #faf3e1; --danger: #a63a29;
+  color-scheme: light;
+}
+.reader-root[data-reader-theme='dark'] {
+  --bg: #121110; --surface: #1b1a18; --panel: #262420; --border: #3a3733;
+  --text: #d9d4c7; --muted: #9a9486; --accent: #d4a52a; --accent-contrast: #17120a; --danger: #e0715f;
+  color-scheme: dark;
+}
+
+/* The page frame. Its size comes from CSS only (never from the menus), so showing or
+   hiding the overlay cannot change how the text is laid out. */
+.reader-frame {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 26px);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 46px);
+  padding-left: calc(env(safe-area-inset-left, 0px) + var(--reader-pad-x, 24px));
+  padding-right: calc(env(safe-area-inset-right, 0px) + var(--reader-pad-x, 24px));
+}
+.reader-page {
+  position: relative;
+  width: 100%;
+  max-width: calc(var(--reader-fs, 18px) * var(--reader-max-em, 38));
+  overflow: hidden;
+}
+.reader-cols {
+  column-gap: 0;
+  column-fill: auto;
+  font-family: var(--reader-ff);
+  font-size: var(--reader-fs);
+  line-height: var(--reader-lh);
+  overflow-wrap: break-word;
+  hyphens: auto;
+  will-change: transform;
+}
+.reader-cols[data-animate='true'] { transition: transform 170ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .reader-cols[data-animate='true'] { transition: none; }
+}
+.reader-cols > * { break-inside: auto; }
+.reader-p { margin: 0 0 0.6em; white-space: pre-line; orphans: 2; widows: 2; }
+.reader-p[data-continued='true'] { margin-top: -0.6em; }
+.reader-quote { margin: 0 0 0.6em 1.2em; padding-left: 0.8em; border-left: 2px solid var(--border); font-style: italic; white-space: pre-line; }
+.reader-h { margin: 1.1em 0 0.6em; font-weight: 700; line-height: 1.25; break-after: avoid; break-inside: avoid; }
+.reader-h[data-level='1'] { font-size: 1.55em; }
+.reader-h[data-level='2'] { font-size: 1.3em; }
+.reader-h[data-level='3'] { font-size: 1.12em; }
+.reader-rule { height: 1.6em; text-align: center; color: var(--muted); break-inside: avoid; }
+.reader-rule::before { content: '* * *'; letter-spacing: 0.3em; }
+.reader-img { display: flex; justify-content: center; margin: 0.6em 0; break-inside: avoid; min-height: 1em; }
+.reader-img img { display: block; max-width: 100%; max-height: var(--reader-page-h, 70vh); object-fit: contain; }
+.reader-cols a[data-ch] { color: var(--accent); text-decoration: underline; text-underline-offset: 0.15em; cursor: pointer; }
+::highlight(search-hit) { background: color-mix(in srgb, var(--accent) 45%, transparent); color: inherit; }
+
+.reader-pdf-frame {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 10px calc(env(safe-area-inset-bottom, 0px) + 40px);
+}
+.reader-pdf-frame canvas { display: block; box-shadow: 0 1px 8px rgb(0 0 0 / 0.25); background: #fff; }
+.reader-root[data-reader-theme='dark'] .reader-pdf-frame canvas { filter: invert(0.92) hue-rotate(180deg); }
+.reader-root[data-reader-theme='sepia'] .reader-pdf-frame canvas { mix-blend-mode: multiply; box-shadow: none; }
+
+/* Overlay menus: position: fixed, slide in/out with transform + opacity only (no layout). */
+.reader-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  color: var(--text);
+  box-shadow: 0 0 18px rgb(0 0 0 / 0.18);
+  transition: transform 180ms ease, opacity 180ms ease;
+  will-change: transform, opacity;
+}
+.reader-bar[data-edge='top'] { top: 0; padding-top: env(safe-area-inset-top, 0px); border-bottom: 1px solid var(--border); }
+.reader-bar[data-edge='bottom'] { bottom: 0; padding-bottom: env(safe-area-inset-bottom, 0px); border-top: 1px solid var(--border); }
+.reader-bar[data-visible='false'] { opacity: 0; pointer-events: none; }
+.reader-bar[data-edge='top'][data-visible='false'] { transform: translateY(-100%); }
+.reader-bar[data-edge='bottom'][data-visible='false'] { transform: translateY(100%); }
+@media (prefers-reduced-motion: reduce) { .reader-bar { transition: none; } }

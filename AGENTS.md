@@ -24,7 +24,8 @@
 | Stack | React 19 + TypeScript + Vite + Tailwind CSS v4 + `vite-plugin-pwa` + Dexie (IndexedDB) + Vitest |
 | Same stack pattern as | Anima PWA (`../Anima/web_pwa`) |
 | Platforms | Any modern browser; installable to desktop / Android home screen |
-| Version | `0.1.0` (Phase 1 done) |
+| Version | `0.2.0` (Phase 2 done) |
+| GitHub | `https://github.com/jwarren9393/Boundless-PWA` (**private**) |
 | Hosting plan | Cloudflare Pages (static) — optional Worker + R2 later for sync |
 
 **Core value:** one offline-first reader for **books the owner imports** — EPUB, TXT, PDF — with a fast, smooth reader, a well-organised library, an offline dictionary with series glossaries, and backup/sync that never needs a Boundless server.
@@ -57,24 +58,25 @@ Header hygiene: bump **Last updated** (and test count) on documents you touch.
 
 ## Current status
 
-**Phase:** Phase 1 complete — **waiting for owner review before Phase 2**
-**Last updated:** 2026-12-01
-**Tests:** 51 passing (`npm test`) · `npm run build` and `npm run lint` clean
+**Phase:** Phase 2 complete — **waiting for owner review before Phase 3**
+**Last updated:** 2026-12-02
+**Tests:** 171 passing (`npm test`) · `npm run build` and `npm run lint` clean
 
-**Last agent action:** Scaffolded the project and finished Phase 1: PWA shell (library / settings / backup screens, light-dark theme, installable manifest + service worker), Dexie schema v1, and JSON backup export/import (merge or replace, with preview) with tests. Moved the copied Flutter docs to `docs/flutter-reference/`.
+**Last agent action:** Built the Phase 2 reader engine: TXT / EPUB (`jszip`) / PDF (`pdfjs-dist`, lazy) parsers, a paginated reader that never lays out a whole book at once, typography + light/sepia/dark reader themes, a fixed-position overlay menu that never changes the text layout, bookmarks, in-book search, contents sheet. Added a minimal "Add books" picker so the reader can be used before Phase 3's full import. Created the private GitHub repo and pushed. Checked the reader by hand in Chrome (EPUB, TXT, PDF, search + highlight, bookmarks, themes, resize/typography keep your place).
 
 ### What works today
 
 - App shell with responsive nav (side rail on desktop, bottom tabs on phones), System/Light/Dark theme without flash on load
 - Dexie database `boundless_pwa` v1: `books`, `readingState`, `tombstones`, `kv`, `bookFiles`, `covers`
-- Library screen lists whatever is in the database (cards with tags, series, progress, "file missing" badge)
-- Settings: theme, reading defaults (font size / line height / reader theme), storage usage + "protect my library" (persistent storage request), dormant Cloud-sync card
-- **Backup & restore:** export JSON; import with validation, preview of changes, **Merge** (newest edit wins, deletions respected) or **Replace**
+- Library screen lists whatever is in the database (cards with tags, series, progress, "file missing" badge) and has an **Add books** button (multi-file picker; id = SHA-256 of the file, so re-adding a book re-attaches its restored progress)
+- Settings: theme, reading defaults (font size / line height / font family / margins / reader theme), storage usage + "protect my library", dormant Cloud-sync card
+- **Backup & restore:** export JSON; import with validation, preview of changes, **Merge** or **Replace**
+- **Reader** (`/read/:id`, fullscreen): EPUB / TXT / PDF; tap zones, swipe, wheel, keyboard; position = chapter + character offset (PDF: page); progress slider; bookmarks (toggle, list, jump, delete); search with snippets and highlighted jump; contents / TOC sheet; Appearance sheet (theme, size, line spacing, font, margins)
 - Dev builds only: Settings → Developer → "Add demo books"
 
 ### Not built yet (by design)
 
-Importing books, parsing EPUB/TXT/PDF, the reader, dictionary, glossaries, sync. See roadmap.
+Folder/drag-drop import, covers, series/author views, dictionary, glossaries, sync. See roadmap.
 
 ---
 
@@ -90,14 +92,15 @@ Pause after each phase and summarize before moving on.
 - [x] Backup export/import (merge / replace / preview / validation) + tests
 - [x] Sync-credential exclusion from backups (tested)
 
-### Phase 2 — Reader engine (smooth + fast)
+### Phase 2 — Reader engine (smooth + fast) — **DONE (2026-12-02)**
 
-- [ ] Parsers: TXT chapters, EPUB (spine order, TOC, entities, inlined images), PDF (pdf.js, lazy-loaded)
-- [ ] **Pagination without UI-thread layout lag** — chapter-at-a-time, off-main-thread / incremental; position stored as chapter + character offset (already in the schema) so resizing never loses your place
-- [ ] Typography (font size, line height, font family, margins) and light/sepia/dark reader themes
-- [ ] **Immersive menu overlay that does not resize the viewport** (overlay is `position: fixed` on top of the page; the text layout never changes when the menu appears/disappears)
-- [ ] Bookmarks (character-offset based), in-book search with jump-to-match, chapter list / TOC
-- [ ] Reader route is fullscreen (already routed outside the shell)
+- [x] Parsers: TXT chapters, EPUB (spine order, TOC, entities, inlined images), PDF (pdf.js, lazy-loaded)
+- [x] **Pagination without UI-thread layout lag** — chapter-at-a-time and section-at-a-time (~24k characters rendered at once), browser CSS columns do the layout; position stored as chapter + character offset so resizing never loses your place
+- [x] Typography (font size, line height, font family, margins) and light/sepia/dark reader themes
+- [x] **Immersive menu overlay that does not resize the viewport** (overlay is `position: fixed`; text layout never changes when the menu appears/disappears — covered by a test and checked in Chrome)
+- [x] Bookmarks (character-offset based), in-book search with jump-to-match, chapter list / TOC
+- [x] Reader route is fullscreen (routed outside the shell)
+- [x] Minimal "Add books" picker + content-hash ids (`src/library/quickImport.ts`) so the reader is usable now; Phase 3 builds the real import on top of it
 
 ### Phase 3 — Library management, dictionary, glossaries
 
@@ -136,6 +139,15 @@ Pause after each phase and summarize before moving on.
 | 2026-12-01 | Dev service worker disabled (`devOptions.enabled: false`) | Avoids stale-cache confusion while developing; installability verified on built output |
 | 2026-12-01 | Replace-mode restore also deletes books not in the backup (and their stored files) | "Replace" must mean replace; UI asks for confirmation. Merge is the default |
 | 2026-12-01 | Dev server port **5174** / preview **4174** | Avoids clashing with Anima PWA (5173 / 4173) |
+| 2026-12-02 | GitHub repo `jwarren9393/Boundless-PWA` is **private** | Personal project, not published anywhere (product rule) |
+| 2026-12-02 | Pagination = **CSS multi-columns** (`column-width` = page width, fixed height); a page turn is a `translate3d` | The browser does the layout natively and fast; no hand-written text measuring. Position is read back with Range rects (`layoutDom.ts`) |
+| 2026-12-02 | A chapter renders **one ~24k-character section at a time** (`buildSections`); paragraphs over 4000 chars are split | Keeps layout cost bounded for huge chapters (e.g. a whole TXT novel in one chapter); the UI never lays out the entire book |
+| 2026-12-02 | Reading "anchor" (first character of the page) changes **only on page turns / jumps, never on resize** | Resize, font change, or menu show/hide re-lays out but keeps your place |
+| 2026-12-02 | Plain-text rendering (no inline bold/italic/links) | Matches the Flutter app's plain-text behaviour; simpler and faster. Images are kept |
+| 2026-12-02 | **PDF position = page** (`chapterIndex` = page 0-based, `charOffset` = 0); PDF is rendered to canvas, search uses pdf.js text | PDFs have no reflowable text |
+| 2026-12-02 | `jszip` and `pdfjs-dist` are **dynamic imports** (`openBook.ts`); pdf.js worker bundled via `?url` and precached | Initial JS stays small; PDF code only loads for PDFs; works offline |
+| 2026-12-02 | New settings fields (`fontFamily`, `margin`) added with defaults and **no `BACKUP_VERSION` bump** | `normalizeSettings` fills missing fields, so old backups still load |
+| 2026-12-02 | Search jump highlight uses the CSS Custom Highlight API (`::highlight(search-hit)`) | No DOM mutation of the page; harmless if the browser lacks it (the jump still works) |
 
 ---
 
@@ -144,7 +156,7 @@ Pause after each phase and summarize before moving on.
 ```bash
 npm install
 npm run dev        # http://localhost:5174
-npm test           # vitest (51 tests)
+npm test           # vitest (171 tests)
 npm run build      # tsc -b && vite build  (also generates the service worker)
 npm run preview    # serve the built app at http://localhost:4174 (use this to check install/offline)
 npm run lint       # oxlint
@@ -155,7 +167,9 @@ npm run lint       # oxlint
 ## Machine notes (this PC — Windows host Jay)
 
 - Node **26.14.0**, npm **11.21.3** (verified 2026-12-01). No other toolchains needed.
-- Repo folder: `C:\Users\Jay\Git and Cursor\Git Repos\Boundless-PWA` — **not yet a git repository** (owner decides when to `git init` / create the remote).
+- Repo folder: `C:\Users\Jay\Git and Cursor\Git Repos\Boundless-PWA` — git repo on branch `main`, remote `origin` = `https://github.com/jwarren9393/Boundless-PWA` (private; `gh` is authenticated as `jwarren9393`).
+- Line endings are mixed (LF and CRLF) and there is no `.gitattributes`; edit with tools that preserve them.
+- happy-dom tests cannot do real layout; reader layout was verified by hand in Chrome. Re-check by hand after changing `TextReader.tsx` / reader CSS.
 - Flutter original (read-only, do not touch): `C:\Users\Jay\Git and Cursor\Git Repos\Boundless`
 - Shell is PowerShell: chain commands with `;`, not `&&`.
 
@@ -163,7 +177,8 @@ npm run lint       # oxlint
 
 ## Conventions
 
-- Feature folders under `src/` (`db`, `models`, `library`, `backup`, `screens`, `components`, `hooks`); add `src/reader`, `src/dictionary`, `src/sync` as those phases land
+- Feature folders under `src/` (`db`, `models`, `library`, `backup`, `reader`, `screens`, `components`, `hooks`); add `src/dictionary`, `src/sync` as those phases land
+- Component tests that need a DOM start with `// @vitest-environment happy-dom` (the default environment is node); use `stubLayout` from `src/test/dom.ts` for sizes
 - Pure logic (merge, validation, parsing, pagination math) in plain `.ts` files with unit tests; React components stay thin
 - Database access only through `src/db/repo.ts` (or the snapshot functions) — never scatter raw table writes through components
 - Every repo/backup function takes the `BoundlessDatabase` as its first argument; tests use `freshDb()` from `src/test/helpers.ts`
