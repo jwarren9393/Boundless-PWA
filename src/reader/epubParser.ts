@@ -227,12 +227,80 @@ export async function openEpub(input: Blob | ArrayBuffer | Uint8Array): Promise<
       }
       return hit
     },
+    async getCover() {
+      try {
+        const path = await findCoverPath({ opf, manifest, spinePaths, readText, findEntry, inOpf })
+        const entry = path ? findEntry(path) : null
+        if (!path || !entry) return undefined
+        const bytes = await entry.async('uint8array')
+        return bytes.length > 0 ? new Blob([bytes as BlobPart], { type: mimeFromPath(path) }) : undefined
+      } catch {
+        return undefined // a cover is a nicety; never fail an import over it
+      }
+    },
     dispose() {
       for (const p of imageUrls.values()) void p.then((url) => url && URL.revokeObjectURL(url))
       imageUrls.clear()
       cache.clear()
     },
   }
+}
+
+// --------------------------------------------------------------------- cover
+
+interface CoverContext {
+  opf: Document
+  manifest: Map<string, ManifestItem>
+  spinePaths: string[]
+  readText(path: string): Promise<string | null>
+  findEntry(path: string): JSZip.JSZipObject | null
+  inOpf(href: string): string
+}
+
+const IMAGE_PATH = /\.(png|jpe?g|gif|webp|svg|avif)$/i
+
+/**
+ * Finds the cover image's zip path. Tried in order: EPUB 3 `cover-image` property, the EPUB 2
+ * `<meta name="cover">`, the `<guide>` cover reference, any image named "cover", and finally the
+ * first picture on the first page.
+ */
+async function findCoverPath(ctx: CoverContext): Promise<string | undefined> {
+  const isImage = (item: ManifestItem) => /^image\//i.test(item.mediaType) || IMAGE_PATH.test(item.path)
+  const exists = (path: string | undefined): string | undefined => (path && ctx.findEntry(path) ? path : undefined)
+
+  async function firstImageIn(htmlPath: string): Promise<string | undefined> {
+    const html = await ctx.readText(htmlPath)
+    if (!html) return undefined
+    const m = /<(?:img|image)\b[^>]*?(?:src|href|xlink:href)\s*=\s*["']([^"']+)["']/i.exec(html)
+    if (!m) return undefined
+    const r = resolveHref(htmlPath, decodeURIComponentSafe(m[1]))
+    return r.external ? undefined : exists(r.path)
+  }
+
+  const items = [...ctx.manifest.values()]
+
+  const epub3 = items.find((i) => i.properties.split(/\s+/).includes('cover-image'))
+  if (epub3 && exists(epub3.path)) return epub3.path
+
+  const coverId = byName(ctx.opf, 'meta').find((m) => m.getAttribute('name') === 'cover')?.getAttribute('content')
+  const viaMeta = coverId ? ctx.manifest.get(coverId) : undefined
+  if (viaMeta) {
+    const found = isImage(viaMeta) ? exists(viaMeta.path) : await firstImageIn(viaMeta.path)
+    if (found) return found
+  }
+
+  const guide = byName(ctx.opf, 'reference').find((r) => (r.getAttribute('type') ?? '').toLowerCase() === 'cover')
+  const guideHref = guide?.getAttribute('href')
+  if (guideHref) {
+    const path = ctx.inOpf(guideHref.split('#')[0])
+    const found = IMAGE_PATH.test(path) ? exists(path) : await firstImageIn(path)
+    if (found) return found
+  }
+
+  const named = items.find((i) => isImage(i) && /cover/i.test(`${i.id} ${i.path.split('/').pop()}`) && exists(i.path))
+  if (named) return named.path
+
+  return ctx.spinePaths.length > 0 ? firstImageIn(ctx.spinePaths[0]) : undefined
 }
 
 function decodeURIComponentSafe(s: string): string {

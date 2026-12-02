@@ -4,7 +4,7 @@
 >
 > **Status and roadmap:** [`AGENTS.md`](AGENTS.md) · **User guide:** [`README.md`](README.md)
 >
-> **Last updated:** 2026-12-02 · **Version:** `0.2.0` (Phase 2) · **Tests:** 171
+> **Last updated:** 2026-12-02 · **Version:** `0.3.0` (Phase 3) · **Tests:** 292
 
 ---
 
@@ -32,7 +32,7 @@ Source: `docs/flutter-reference/{AGENTS,PROJECT_REFERENCE,README}.md`.
 |-----------------|----------|-------|--------|
 | App shell, light/dark/system theme | Responsive shell + CSS-variable themes | 1 | ✅ done |
 | Reader defaults (font 12–32, line height 1.2–2.4, light/sepia/dark) | `AppSettings.reader`, Settings screen | 1 | ✅ stored + editable; applied by the reader (+ font family, margins) |
-| Library browse (cards, progress, tags, series) | `LibraryScreen` | 1 (basic) / 3 (full) | 🟡 basic list |
+| Library browse (cards, progress, tags, series) | `LibraryScreen` | 1 (basic) / 3 (full) | ✅ done |
 | Local persistence (Hive `books_box`, `settings_box`) | Dexie tables | 1 | ✅ done |
 | Metadata export / backup (was Flutter "next" item #3) | JSON export/import, merge/replace | 1 | ✅ done |
 | Cloud sync (Google Drive AppData) | **Replaced** by Cloudflare R2 adapter | 4 | ⬜ |
@@ -41,13 +41,13 @@ Source: `docs/flutter-reference/{AGENTS,PROJECT_REFERENCE,README}.md`.
 | Typography + reader themes | Same ranges; add font family + margins | 2 | ✅ done |
 | Bookmarks | Character-offset bookmarks (richer than Flutter's chapter-only) | 2 | ✅ done |
 | In-book search with snippets + jump | Search across chapters | 2 | ✅ done |
-| Batch import (files / folder, `Author/Series/Title` paths, Calibre series, duplicate skip, progress UI) | File picker + folder picker + drag-drop; content-hash ids | 3 | ⬜ |
-| Library search, sort (recent/title/author/progress), tags/collections, view modes (grid/compact/list/bookshelf) | Same behaviours | 3 | ⬜ |
-| Author → Series bookshelf with `#N` badges, series ordering | Same | 3 | ⬜ |
-| Currently reading shelf, mark unread, delete | Same | 3 | ⬜ |
-| Cover thumbnails | Extract from EPUB at import; store Blob in `covers` | 3 | ⬜ |
-| Offline dictionary (select → Look up, nested lookups, typed lookup) | Dictionary pack in IndexedDB | 3 | ⬜ |
-| Series glossaries (Tolkien, ASOIAF, Cosmere, WoT bundled `.json.gz`; custom JSON import; checked before dictionary) | Decode gzip in-browser, store terms in IndexedDB | 3 | ⬜ |
+| Batch import (files / folder, `Author/Series/Title` paths, Calibre series, duplicate skip, progress UI) | File picker + folder picker + drag-drop; content-hash ids | 3 | ✅ done |
+| Library search, sort (recent/title/author/progress), tags/collections, view modes (grid/compact/list/bookshelf) | Same behaviours | 3 | ✅ done |
+| Author → Series bookshelf with `#N` badges, series ordering | Same | 3 | ✅ done |
+| Currently reading shelf, mark unread, delete | Same | 3 | ✅ done |
+| Cover thumbnails | Extract from EPUB (and PDF page 1) at import; store Blob in `covers` | 3 | ✅ done |
+| Offline dictionary (select → Look up, nested lookups, typed lookup) | Installable NDJSON pack in IndexedDB (converted from the Flutter SQLite file) | 3 | ✅ done |
+| Series glossaries (Tolkien, ASOIAF, Cosmere, WoT bundled `.json.gz`; custom JSON import; checked before dictionary) | Decode gzip in-browser, store terms in IndexedDB | 3 | ✅ done |
 | Windows keyboard shortcuts (Flutter roadmap #5) | Keyboard shortcuts | 5 | ⬜ |
 | Custom fonts (Flutter roadmap #4) | Font family choices in reader (serif / book / sans / mono); imported fonts optional | 2 / 5 | 🟡 built-in choices done |
 
@@ -82,7 +82,8 @@ index.html ─ main.tsx ─ BrowserRouter ─ App
                                              ├─ Layout (shell: side rail / bottom tabs)
                                              │    ├─ /                 LibraryScreen
                                              │    ├─ /settings         SettingsScreen
-                                             │    └─ /settings/backup  BackupRestoreScreen
+                                             │    ├─ /settings/backup  BackupRestoreScreen
+                                             │    └─ /settings/dictionary  DictionarySettingsScreen
                                              └─ /read/:bookId          ReaderScreen (fullscreen, outside shell)
                                                   ├─ TextReader   (EPUB / TXT, lazy chunk)
                                                   └─ PdfReader    (PDF, lazy chunk; pdf.js loads on demand)
@@ -119,11 +120,49 @@ Blob (bookFiles) ─ openBook ─┬─ openTxt  → TextBookSource ┐
 - **Search:** literal, case-insensitive, whitespace-flexible; chapter by chapter with yields; abortable; results carry snippets. Jump highlights the hit with the CSS Custom Highlight API.
 - **PDF:** pdf.js renders one page at a time to a canvas; outline → page index; text extracted per page for search. Dark theme uses a CSS filter on the canvas.
 
+### Library import & views (Phase 3)
+
+```
+picker / folder / drop ─▶ folderImport.ts ─▶ ImportCandidate[] {file, relativePath?}   (relative to the picked folder)
+                                               │
+                         importer.importBooks (one file at a time, cancellable, progress callback)
+                                               │  importBookFile:
+                                               │   hash (SHA-256) → exists? → openBook (validates + metadata + getCover)
+                                               │   → resolveImportMetadata → addImportedBook (book + file + cover, one transaction)
+                                               ▼
+                       LibraryScreen ◀─ useLiveQuery(books + readingState + bookFiles keys) ─▶ shelves.ts (search/tag/sort/group) ─▶ BookViews
+```
+
+- **Statuses per file:** `added`, `reattached` (book existed from a backup but had no file → file + cover added, progress/tags/bookmarks untouched), `exists` (duplicate; skipped), `unsupported`, `error`.
+- **Metadata (`library/metadata.ts`):** embedded (EPUB OPF incl. Calibre series / PDF info) ?? folder path (`Author/Series/Title`, `Standalone` folders = no series) ?? file name (`Title - Author`, `01 - Title - Author`, `01 - Title`, `2.5 - Title`). A trailing "author" in the file name that doesn't match a known author stays in the title.
+- **Folder sources:** File System Access API (`showDirectoryPicker`, recursive, hidden names skipped) where available; `<input webkitdirectory>` fallback (`webkitRelativePath` minus the first segment); drag-and-drop uses `webkitGetAsEntry` (must be read synchronously in the `drop` handler; `readEntries` is looped until empty).
+- **Covers:** EPUB cover search order: `cover-image` property → `<meta name="cover">` → `<guide>` cover → an image named "cover" → first picture on the first page. PDF: page 1 rendered to a JPEG. `makeCoverThumbnail` shrinks to ≤ 360 px wide and never throws (falls back to the original).
+- **Library logic (`shelves.ts`, pure):** search needs every typed word to match title/author/series; sorts recent (last opened, then newest added) / title (natural order) / author (none last) / progress, ties by title; Currently reading = 0 < progress < 1; bookshelf = Author A→Z (unknown last) → Series A→Z (`Standalone` last) → books by `seriesIndex` (numbered before unnumbered).
+- **Actions (`BookActionsDialog`):** open, edit details (`updateBookDetails`), collections (`setBookTags` / `normalizeTags`), mark unread (`markBookUnread`: resets position/progress/last-opened, keeps bookmarks), delete (`deleteBook`: tombstone + removes file/cover/state).
+
+### Dictionary & glossaries (Phase 3)
+
+```
+App start ─▶ seeding.startSeeding ─▶ bundled.ensureBundledGlossaries ─ fetch /glossaries/*.json.gz ─ gunzip (DecompressionStream)
+                                                     └▶ glossaries.installGlossary ─▶ glossaryPacks + glossaryTerms
+Settings  ─▶ DictionarySettingsScreen ─▶ custom glossary import · enable/remove/restore · dictionaryPack.installDictionaryPack ─▶ dictionaryWords
+Reader    ─▶ selection chip / D / toolbar ─▶ DictionarySheet ─▶ lookup.lookupWord ─▶ glossaries (enabled packs) first, then dictionary
+```
+
+- **Glossary format** (same as Flutter): `{ id, name, terms }`, `terms` = map (`word → "text"` or `{definition, partOfSpeech}`) or list (`{word, definition, partOfSpeech?}`). Keys are `normalizePhrase(word)`; on a key collision the longer definition wins. Terms are inserted in 2000-row batches.
+- **Seeding:** installs each bundled pack that is neither installed nor opted out; one failed pack doesn't block the others and is retried next launch. Removing a bundled pack writes `kv['glossary-optouts']`; "Restore built-in glossaries" clears it. The service worker precaches the four `.json.gz` files (≈ 8 MB).
+- **Dictionary pack format** (`boundless-dictionary-pack`, NDJSON, optionally gzipped): line 1 header `{format, version: 1, name?, source?}`; then `{"w":"run","i":"/ɹʌn/","m":[{"pos","definition","example?","synonyms?"}]}` and redirects `{"w":"ran","p":"run"}`. Installed as a stream in 4000-word batches; the header is validated *before* the old dictionary is cleared; a failure or cancel leaves no partial dictionary. Metadata in `kv['dictionary-meta']`.
+- **Making a pack:** `node scripts/convert-dictionary.mjs <boundless-dictionary.db[.gz]> [out]` (Node 22+, built-in `node:sqlite`) reads the Flutter file (`words(word, ipa, points_to, meanings)`, format `boundless_json_v1`). The real database converts to 940,825 words / 26 MB gzipped in about 20 s.
+- **Look-up (`lookup.ts`):** `lookupCandidates` = phrase → non-possessive → first word → its non-possessive. The first candidate any enabled glossary knows wins (multiple packs are listed A→Z); the dictionary is then searched with the same candidates and redirects (`pointsTo`, max 2 hops, reported as `resolvedFrom`). Result `primary` is `glossary`, `dictionary` or `none`.
+- **Reader UI:** `useReaderSelection` watches the selection (debounced, only inside `.reader-cols`, ≤ 80 chars) → fixed "Look up" chip. `DictionarySheet` is the existing fixed-height `Sheet`; definition text carries `data-lookup`, and a click resolves the word via `wordFromPoint` (caret APIs) or the current selection → pushes onto a back-stack (`← previous word`).
+
 ---
 
 ## 4. Data model
 
-### Dexie database `boundless_pwa` (schema version 1)
+### Dexie database `boundless_pwa` (schema version 2)
+
+Version 1 = the first six tables; version 2 (Phase 3) adds the three dictionary/glossary tables. Both versions stay in `boundlessDb.ts`.
 
 | Table | Primary key | Other indexes | Contents | In backup? |
 |-------|-------------|---------------|----------|------------|
@@ -133,6 +172,11 @@ Blob (bookFiles) ─ openBook ─┬─ openTxt  → TextBookSource ┐
 | `kv` | `key` | — | Settings rows. `app-settings` ✅ · `sync-config` 🔒 never exported | partly |
 | `bookFiles` | `bookId` | — | Imported file as a `Blob` | ❌ local-only |
 | `covers` | `bookId` | — | Cover thumbnail `Blob` | ❌ local-only |
+| `glossaryPacks` | `id` | — | `GlossaryPackRow {id, name, bundled, enabled, termCount, installedAt}` | ❌ local-only |
+| `glossaryTerms` | `[packId+key]` | `key`, `packId` | `GlossaryTermRow {packId, key, word, definition, partOfSpeech?}` (`key` = normalised phrase) | ❌ local-only |
+| `dictionaryWords` | `word` | — | `DictionaryWordRow {word, ipa?, pointsTo?, meanings (JSON text)}` | ❌ local-only |
+
+Other `kv` keys added in Phase 3: `dictionary-meta` (`{name, source?, wordCount, installedAt}`) and `glossary-optouts` (string ids) — both local-only. `readSnapshot` only reads `app-settings`, so none of this can leak into a backup (tested).
 
 `*tags` is a multi-entry index: `db.books.where('tags').equals('Fantasy')` finds every book with that tag.
 
@@ -171,7 +215,7 @@ AppSettings  { themeMode: system|light|dark, libraryViewMode, librarySortMode,
 ```
 
 - Tags and bookmarks are inside `books[].tags` and `readingState[].bookmarks`.
-- **Never included:** book files, covers, sync credentials, dictionary/glossary packs (re-installable data).
+- **Never included:** book files, covers, sync credentials, dictionary/glossary packs and their settings (re-installable data). `libraryViewMode` / `librarySortMode` *are* part of `AppSettings` and travel with the backup.
 - `parseBackup` is strict about the envelope (wrong `format`, missing/newer `version`, no `data` → error) and forgiving about records (bad book → skipped with a warning; unknown fields dropped; numbers clamped; duplicate ids → newest kept; progress for unknown books dropped).
 
 ### Merge rules (`mergeSnapshots`)
@@ -186,7 +230,7 @@ AppSettings  { themeMode: system|light|dark, libraryViewMode, librarySortMode,
 
 ---
 
-## 5. File tree (through Phase 2)
+## 5. File tree (through Phase 3)
 
 ```
 Boundless-PWA/
@@ -195,14 +239,23 @@ Boundless-PWA/
 ├── index.html                     # theme-before-paint script, manifest meta
 ├── vite.config.ts                 # React, Tailwind, PWA manifest/workbox, Vitest config
 ├── tsconfig*.json  .oxlintrc.json  package.json
+├── scripts/convert-dictionary.mjs # Flutter dictionary SQLite → installable .ndjson.gz pack (Node 22+)
 ├── public/
 │   ├── favicon.png
-│   └── icons/ boundless-icon.png (512) · boundless-icon-192.png · boundless-maskable-512.png
+│   ├── icons/ boundless-icon.png (512) · boundless-icon-192.png · boundless-maskable-512.png
+│   └── glossaries/ tolkien · asoiaf · cosmere · wheel-of-time (.json.gz, from the Flutter app) · silmarillion.sample.json
 └── src/
     ├── main.tsx  App.tsx  index.css  appInfo.ts
     ├── models/    book.ts · settings.ts            # types, normalizeTags, normalizeSettings
     ├── db/        boundlessDb.ts · schema.ts · repo.ts   # Dexie class, row types + kv keys, DB operations
-    ├── library/   snapshot.ts · merge.ts · quickImport.ts  # snapshot read/apply, merge, minimal single-file import (SHA-256 id)
+    ├── library/   snapshot.ts · merge.ts                         # snapshot read/apply, merge
+    │              importer.ts · metadata.ts · covers.ts · folderImport.ts   # batch import (SHA-256 id), metadata rules, thumbnails, picker/folder/drop collection
+    │              shelves.ts                                    # search / sort / tag filter / Currently reading / Author→Series grouping (pure)
+    │              BookViews · BookCover · BookActionsDialog · ImportPanel   # UI pieces of the library
+    │              useImporter · useFileDrop · useCoverUrl                  # hooks
+    ├── dictionary/ normalize · gzip · glossaries · bundled · seeding · dictionary · dictionaryPack · lookup   # logic
+    │              DictionarySheet · wordFromPoint                          # reader look-up UI
+    ├── reader/ …  also SelectionLookup · useReaderSelection                # "Look up" chip + selection hook
     ├── reader/    types · chapter · entities · htmlToBlocks · zipPaths · lru   # model + helpers
     │              txtParser · epubParser · pdfSource · openBook                # parsers (EPUB/PDF lazy)
     │              search · progress · contents · layoutDom · typography         # pure-ish logic
@@ -210,8 +263,8 @@ Boundless-PWA/
     │              usePageGestures · useBookIndex                                # hooks
     ├── backup/    backupFormat.ts · backup.ts · fileIo.ts  # parse/validate, build/restore, browser download
     ├── hooks/     useSettings.ts · useTheme.ts
-    ├── components/ Layout.tsx · ui.tsx
-    ├── screens/   LibraryScreen · SettingsScreen · BackupRestoreScreen · ReaderScreen
+    ├── components/ Layout.tsx · ui.tsx · Modal.tsx
+    ├── screens/   LibraryScreen · SettingsScreen · BackupRestoreScreen · DictionarySettingsScreen · ReaderScreen
     ├── dev/       demoData.ts                      # dev-only sample books
     └── test/      setup.ts (fake-indexeddb) · helpers.ts · epubFixture.ts (builds EPUBs in memory) · dom.ts (stubLayout)
 ```
@@ -224,24 +277,32 @@ CSS variables in `src/index.css` (`:root[data-theme='light'|'dark']`) mapped to 
 
 ## 7. PWA configuration
 
-`vite.config.ts` → `VitePWA`: `registerType: 'autoUpdate'`, manifest (standalone, `#17120a` theme colour, 192/512 + maskable icons), Workbox precache of built assets with `navigateFallback: '/index.html'`. Precache includes `.mjs` (the pdf.js worker) and allows files up to 3 MB, so PDFs work offline. The dev service worker is **off**; test installability/offline with `npm run build && npm run preview` (Phase 5 will verify on real devices).
+`vite.config.ts` → `VitePWA`: `registerType: 'autoUpdate'`, manifest (standalone, `#17120a` theme colour, 192/512 + maskable icons), Workbox precache of built assets with `navigateFallback: '/index.html'`. Precache includes `.mjs` (the pdf.js worker) and allows files up to 3 MB, so PDFs work offline. It also precaches `glossaries/*.json.gz` (≈ 8 MB, the built-in series glossaries) so they can be installed offline. The dev service worker is **off**; test installability/offline with `npm run build && npm run preview` (Phase 5 will verify on real devices).
 
-## 8. Tests (171)
+## 8. Tests (292)
 
 | File | Covers |
 |------|--------|
 | `src/models/models.test.ts` | `normalizeTags`, `clampProgress`, `normalizeSettings` (defaults, clamping, bad enums) |
-| `src/db/repo.test.ts` | Schema tables, tag multi-entry query, upsert/delete (+tombstone, attachments), tombstone clearing, reading position clamping, settings patching |
+| `src/db/repo.test.ts` (14) | Schema tables, tag multi-entry query, upsert/delete (+tombstone, attachments), tombstone clearing, reading position clamping, settings patching, `addImportedBook` / `attachBookFile` / `updateBookDetails` / `markBookUnread` |
 | `src/library/merge.test.ts` | Every merge rule, idempotency, `summarizeChange` counts |
 | `src/backup/backupFormat.test.ts` | Envelope rejection (bad JSON/format/version/newer version/no data), record repair/skip, unknown-field stripping, duplicate handling, orphan progress |
-| `src/backup/backup.test.ts` | Export envelope + file name; **no files/covers/secrets in export**; full round trip; idempotent restore; deletions survive merge; merge vs replace (files kept/removed); preview == actual; contradictory file |
+| `src/backup/backup.test.ts` | Export envelope + file name; **no files/covers/secrets in export**; full round trip; idempotent restore; deletions survive merge; merge vs replace (files kept/removed); preview == actual; contradictory file; **glossaries/dictionary never in a backup and untouched by Replace**; library view/sort round-trip |
 
 | `src/db/bookmarks.test.ts` (10) | Add/remove bookmarks, label trimming/cap, ordering, no race with position saves |
-| `src/library/quickImport.test.ts` (8) | Hashing, add / re-attach / duplicate / unsupported / error statuses, title from file name |
+| `src/library/importer.test.ts` (16) | Hashing, add / re-attach / duplicate / unsupported / error statuses, folder metadata, **cover stored + restored on re-attach**, batches (counts, progress, duplicates across folders, cancel) |
+| `src/library/metadata.test.ts` (19) | Supported formats, file-name patterns (`01 - Title - Author`, decimals, years), path metadata, resolve precedence, `Dune - Messiah` subtitle rule, `#N` formatting |
+| `src/library/folderImport.test.ts` (8) | File inputs, `webkitdirectory` paths, hidden files, File System Access walk, chunked `readEntries` drag-drop |
+| `src/library/shelves.test.ts` (16) | Search, tags, all four sorts, arrange pipeline, Currently reading, series ordering, Author→Series grouping |
+| `src/library/BookViews.test.tsx` (7) | Grid / compact / list / bookshelf rendering, `#N` badges, missing-file label, menu + mark-unread callbacks |
+| `src/dictionary/normalize.test.ts` (10) | Phrase/word normalisation, look-up candidates, word-at-offset |
+| `src/dictionary/glossaries.test.ts` (17) | Pack parsing, gzip helper, install/enable/remove/opt-out, **auto-seeding rules**, and the four real bundled `.json.gz` files decode + parse |
+| `src/dictionary/lookup.test.ts` (16) | Dictionary pack install (header-first validation, gzip, cancel, bad lines), redirects, **glossary-before-dictionary priority**, phrases, possessives, disabled packs |
+| `src/dictionary/DictionarySheet.test.tsx` (9) | Glossary above entry, typed look-up + back-stack, tap-a-word nested look-up, "install a dictionary" hint, close, failure |
 | `src/reader/chapter.test.ts` (14) | Offsets, block lookup, long-block splitting, section building |
 | `src/reader/htmlToBlocks.test.ts` (14) | DOM → blocks: entities, CSS dropped, block breaks, images, anchors, self-closing tags |
 | `src/reader/txtParser.test.ts` (12) | Encodings, hard-wrap, chapter heading rules (and non-headings), scene breaks |
-| `src/reader/epubParser.test.ts` (15) | Spine order, NCX/nav TOC, stub merging, title de-dupe, images, links, series metadata, bad files |
+| `src/reader/epubParser.test.ts` (19) | Spine order, NCX/nav TOC, stub merging, title de-dupe, images, links, series metadata, bad files, cover extraction fallbacks |
 | `src/reader/search.test.ts` (13) | Case/whitespace-flexible matching, snippets, abort, progress maths |
 | `src/reader/ReaderChrome.test.tsx` (9) | Overlay states, `inert`, slider commit, **CSS guarantee that bars are `position: fixed` and never resize the page** |
 | `src/reader/sheets.test.tsx` (13) | Contents/bookmarks sheet, search sheet (incl. "Searching…" vs "No matches"), appearance sheet |
@@ -264,3 +325,8 @@ Dev: `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `vite-p
 | 2026-12-01 | **Phase 1:** Vite + React + TS + Tailwind + PWA + Dexie + Vitest scaffold; app shell + theming; Dexie schema v1; `LibrarySnapshot` merge/apply; JSON backup export/import (merge/replace/preview/validation); 51 tests |
 | 2026-12-02 | Git initialised; private GitHub repo `jwarren9393/Boundless-PWA` created and Phase 1 pushed |
 | 2026-12-02 | **Phase 2:** reader engine — TXT/EPUB/PDF parsers, section-based CSS-column pagination, typography + light/sepia/dark reader themes, fixed overlay menu, bookmarks, in-book search, contents sheet, minimal "Add books" picker, font family + margin settings; 171 tests |
+| 2026-12-02 | **Phase 3:** `quickImport` → `importer` (batch, folder, drag-drop, metadata, covers, progress/cancel); Grid/Compact/List/Shelves views, Currently reading, search, sort, collections, edit details, mark unread, delete; Dexie schema v2; bundled series glossaries (auto-seeded, opt-out, custom import); installable English dictionary pack + `scripts/convert-dictionary.mjs`; reader look-up sheet (selection chip, `D`, nested taps, back-stack, typed look-up); 292 tests; version 0.3.0 |
+
+### Attribution
+
+Series glossaries are adapted from Fictionaries StarDict packs (GFDL 1.3), themselves derived from fan wiki content (Tolkien Gateway, A Wiki of Ice and Fire, Coppermind, Encyclopaedia WoT, etc.). Not affiliated with those wikis or the original authors. The text is also shown in Settings → Dictionary & glossaries. The English dictionary data is OpenLeaf-derived (as in the Flutter app) and is not bundled in this repo; the owner converts it with the script.

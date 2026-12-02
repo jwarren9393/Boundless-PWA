@@ -18,6 +18,7 @@ function props(overrides: Partial<Parameters<typeof ReaderChrome>[0]> = {}): Par
     onBack: vi.fn(),
     onContents: vi.fn(),
     onSearch: vi.fn(),
+    onDictionary: vi.fn(),
     onAppearance: vi.fn(),
     onToggleBookmark: vi.fn(),
     onScrub: vi.fn(),
@@ -41,6 +42,7 @@ describe('ReaderChrome (overlay menus)', () => {
     fireEvent.click(screen.getByLabelText('Back to library'))
     fireEvent.click(screen.getByLabelText('Contents and bookmarks'))
     fireEvent.click(screen.getByLabelText('Search in book'))
+    fireEvent.click(screen.getByLabelText('Dictionary'))
     fireEvent.click(screen.getByLabelText('Add bookmark'))
     fireEvent.click(screen.getByLabelText('Appearance'))
     fireEvent.click(screen.getByLabelText('Previous chapter'))
@@ -48,6 +50,7 @@ describe('ReaderChrome (overlay menus)', () => {
     expect(p.onBack).toHaveBeenCalledOnce()
     expect(p.onContents).toHaveBeenCalledOnce()
     expect(p.onSearch).toHaveBeenCalledOnce()
+    expect(p.onDictionary).toHaveBeenCalledOnce()
     expect(p.onToggleBookmark).toHaveBeenCalledOnce()
     expect(p.onAppearance).toHaveBeenCalledOnce()
     expect(p.onPrevChapter).toHaveBeenCalledOnce()

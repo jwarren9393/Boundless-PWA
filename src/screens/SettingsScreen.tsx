@@ -88,6 +88,19 @@ export default function SettingsScreen() {
         </div>
       </Card>
 
+      <Card title="Dictionary &amp; glossaries">
+        <p className="mb-3 text-sm text-muted">
+          Look up words while reading. Series glossaries (Tolkien, A Song of Ice and Fire, Cosmere, Wheel of Time) come built in; add your own
+          glossary files or install an English dictionary pack.
+        </p>
+        <Link
+          to="/settings/dictionary"
+          className="inline-block rounded-lg border border-border bg-panel px-4 py-2 text-sm font-medium hover:opacity-80"
+        >
+          Manage dictionary &amp; glossaries
+        </Link>
+      </Card>
+
       <Card title="Backup &amp; restore">
         <p className="mb-3 text-sm text-muted">
           Save your library details, reading progress, bookmarks, tags and settings to a JSON file — and bring them back

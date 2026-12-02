@@ -16,6 +16,7 @@ interface Props {
   onBack(): void
   onContents(): void
   onSearch(): void
+  onDictionary(): void
   onAppearance(): void
   onToggleBookmark(): void
   onScrub(progress: number): void
@@ -51,6 +52,9 @@ export default function ReaderChrome(props: Props) {
           </button>
           <button type="button" className={iconBtn} onClick={props.onSearch} disabled={!canSearch} aria-label="Search in book" title="Search">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
+          </button>
+          <button type="button" className={iconBtn} onClick={props.onDictionary} aria-label="Dictionary" title="Dictionary (D)">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" /><path d="M4 19V5.5M9 8h6" /></svg>
           </button>
           <button
             type="button"

@@ -1,0 +1,172 @@
+import type { BoundlessDatabase } from '@/db/boundlessDb'
+import { addImportedBook, attachBookFile } from '@/db/repo'
+import type { BookFormat, BookRecord } from '@/models/book'
+import { describeOpenError, openBook } from '@/reader/openBook'
+import { makeCoverThumbnail } from './covers'
+import { resolveImportMetadata, supportedFormat } from './metadata'
+
+/**
+ * Importing books into the library — one file or hundreds.
+ *
+ * The rules that make this safe:
+ *  - **The book id is the SHA-256 of the file's bytes.** The same file is never added twice, and
+ *    re-adding a file after restoring a backup re-attaches its old progress, bookmarks and tags.
+ *  - A file is opened once to validate it, read its metadata and grab its cover. A broken file
+ *    never leaves a half-saved book behind.
+ *  - Metadata comes from the file, then the folder (`Author/Series/Title`), then the file name.
+ */
+
+export type ImportStatus = 'added' | 'reattached' | 'exists' | 'unsupported' | 'error'
+
+/** A file to import, plus where it sat inside a picked / dropped folder (if it did). */
+export interface ImportCandidate {
+  file: File
+  /** Path inside the picked folder, e.g. `Brandon Sanderson/Mistborn/01 - The Final Empire.epub`. */
+  relativePath?: string
+}
+
+export interface ImportResult {
+  fileName: string
+  relativePath?: string
+  status: ImportStatus
+  book?: BookRecord
+  message?: string
+  /** True if a cover image was found and saved for this book. */
+  hasCover?: boolean
+}
+
+export function formatFromFileName(fileName: string): BookFormat | undefined {
+  return supportedFormat(fileName)
+}
+
+/** "the_hobbit_-_tolkien.epub" → "the hobbit - tolkien" (plain fallback title). */
+export function titleFromFileName(fileName: string): string {
+  const base = fileName.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '')
+  return base.replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Untitled'
+}
+
+export async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+function asCandidate(input: File | ImportCandidate): ImportCandidate {
+  return input instanceof File ? { file: input } : input
+}
+
+export async function importBookFile(
+  database: BoundlessDatabase,
+  input: File | ImportCandidate,
+  now: number = Date.now(),
+): Promise<ImportResult> {
+  const { file, relativePath } = asCandidate(input)
+  const base = { fileName: file.name, ...(relativePath ? { relativePath } : {}) }
+  const format = supportedFormat(file.name)
+  if (!format) return { ...base, status: 'unsupported', message: 'Only EPUB, TXT and PDF files can be added.' }
+
+  try {
+    const bytes = await file.arrayBuffer()
+    const id = await sha256Hex(bytes)
+    const [existingBook, existingFile] = await Promise.all([database.books.get(id), database.bookFiles.get(id)])
+    if (existingBook && existingFile) return { ...base, status: 'exists', book: existingBook }
+
+    const blob = new Blob([bytes], { type: file.type || undefined })
+    // Opening the file validates it, reads its metadata and finds its cover.
+    const source = await openBook(blob, format)
+    let cover: Blob | undefined
+    const embedded = source.metadata
+    try {
+      const raw = await source.getCover?.()
+      cover = raw ? await makeCoverThumbnail(raw) : undefined
+    } finally {
+      source.dispose()
+    }
+
+    if (existingBook) {
+      // Details came from a backup; just bring the file (and a cover) back.
+      await attachBookFile(database, id, blob, cover)
+      return { ...base, status: 'reattached', book: existingBook, hasCover: cover !== undefined }
+    }
+
+    const meta = resolveImportMetadata({ fileName: file.name, relativePath, embedded })
+    const record: BookRecord = {
+      id,
+      title: meta.title,
+      ...(meta.author ? { author: meta.author } : {}),
+      ...(meta.series ? { series: meta.series } : {}),
+      ...(meta.seriesIndex !== undefined ? { seriesIndex: meta.seriesIndex } : {}),
+      format,
+      fileName: file.name,
+      fileSize: file.size,
+      tags: [],
+      addedAt: now,
+      updatedAt: now,
+    }
+    const saved = await addImportedBook(database, { book: record, blob, cover }, now)
+    return { ...base, status: 'added', book: saved, hasCover: cover !== undefined }
+  } catch (e) {
+    return { ...base, status: 'error', message: describeOpenError(e) }
+  }
+}
+
+// ------------------------------------------------------------------ batches
+
+export interface ImportProgress {
+  /** Files finished so far. */
+  done: number
+  total: number
+  /** The file being worked on right now. */
+  current?: string
+  counts: Record<ImportStatus, number>
+}
+
+export interface ImportSummary {
+  results: ImportResult[]
+  counts: Record<ImportStatus, number>
+  cancelled: boolean
+}
+
+export interface BatchOptions {
+  onProgress?(progress: ImportProgress): void
+  signal?: AbortSignal
+  now?: () => number
+}
+
+export function emptyCounts(): Record<ImportStatus, number> {
+  return { added: 0, reattached: 0, exists: 0, unsupported: 0, error: 0 }
+}
+
+/**
+ * Imports many files one after another (one at a time keeps memory flat and the page responsive),
+ * reporting progress after each. Cancelling stops before the next file; books already added stay.
+ */
+export async function importBooks(
+  database: BoundlessDatabase,
+  candidates: readonly (File | ImportCandidate)[],
+  options: BatchOptions = {},
+): Promise<ImportSummary> {
+  const results: ImportResult[] = []
+  const counts = emptyCounts()
+  const total = candidates.length
+  let cancelled = false
+  options.onProgress?.({ done: 0, total, counts: { ...counts } })
+  for (let i = 0; i < total; i++) {
+    if (options.signal?.aborted) {
+      cancelled = true
+      break
+    }
+    const candidate = asCandidate(candidates[i])
+    options.onProgress?.({ done: i, total, current: candidate.relativePath ?? candidate.file.name, counts: { ...counts } })
+    if (options.signal?.aborted) {
+      cancelled = true
+      break
+    }
+    const result = await importBookFile(database, candidate, options.now?.())
+    results.push(result)
+    counts[result.status]++
+    // Let the page paint between big files.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  }
+  options.onProgress?.({ done: results.length, total, counts: { ...counts } })
+  return { results, counts, cancelled }
+}

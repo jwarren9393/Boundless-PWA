@@ -221,3 +221,33 @@ describe('openEpub: text extraction', () => {
     expect((await a).length).toBeGreaterThan(50)
   })
 })
+
+describe('EPUB cover extraction', () => {
+  const page = (body = `<p>${PARA}</p>`) => [{ file: 'a.xhtml', body }]
+
+  it('uses the EPUB 2 <meta name="cover"> image', async () => {
+    const book = await openEpub(await buildEpub({ metadata: '<meta name="cover" content="img0"/>', pages: page(), files: { 'images/art.png': TINY_PNG } }))
+    const cover = await book.getCover?.()
+    expect(cover?.type).toBe('image/png')
+    expect(cover?.size).toBe(TINY_PNG.length)
+    book.dispose()
+  })
+
+  it('falls back to an image named "cover"', async () => {
+    const book = await openEpub(await buildEpub({ pages: page(), files: { 'images/cover.png': TINY_PNG } }))
+    expect((await book.getCover?.())?.size).toBe(TINY_PNG.length)
+    book.dispose()
+  })
+
+  it('falls back to the first picture on the first page', async () => {
+    const book = await openEpub(await buildEpub({ pages: page('<p><img src="../images/title.png" alt=""/></p>'), files: { 'images/title.png': TINY_PNG } }))
+    expect((await book.getCover?.())?.size).toBe(TINY_PNG.length)
+    book.dispose()
+  })
+
+  it('returns nothing (and never throws) when the book has no pictures', async () => {
+    const book = await openEpub(await buildEpub({ metadata: '<meta name="cover" content="missing"/>', pages: page() }))
+    expect(await book.getCover?.()).toBeUndefined()
+    book.dispose()
+  })
+})

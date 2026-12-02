@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '@/db/boundlessDb'
 import { addBookmark, getReadingState, loadSettings, removeBookmark, saveReadingPosition, updateSettings } from '@/db/repo'
+import DictionarySheet from '@/dictionary/DictionarySheet'
+import { lookupWord } from '@/dictionary/lookup'
 import type { BookRecord, Bookmark, ReadingState } from '@/models/book'
 import type { ReaderDefaults } from '@/models/settings'
 import { chapterText } from '@/reader/chapter'
@@ -12,6 +14,8 @@ import { describeOpenError, openBook } from '@/reader/openBook'
 import { computeProgress, positionForProgress } from '@/reader/progress'
 import ReaderChrome from '@/reader/ReaderChrome'
 import SearchSheet from '@/reader/SearchSheet'
+import SelectionLookup from '@/reader/SelectionLookup'
+import { useReaderSelection } from '@/reader/useReaderSelection'
 import type { SearchMatch } from '@/reader/search'
 import type { TextPageInfo, TextReaderHandle } from '@/reader/TextReader'
 import TypographySheet from '@/reader/TypographySheet'
@@ -109,7 +113,11 @@ function Notice({ title, body }: { title: string; body: string }) {
 
 // ------------------------------------------------------------------------------------------
 
-type SheetName = 'contents' | 'search' | 'appearance' | null
+type SheetName = 'contents' | 'search' | 'appearance' | 'dictionary' | null
+
+/** The page area of the text reader (where a word selection offers "Look up"). */
+const readerPage = () => document.querySelector('.reader-cols')
+const lookup = (term: string) => lookupWord(db, term)
 
 const SAVE_DELAY_MS = 700
 
@@ -137,6 +145,8 @@ function ReaderSession({
   const [pos, setPos] = useState<TextPageInfo | null>(null)
   const [bookmarks, setBookmarks] = useState<Bookmark[]>(state.bookmarks)
   const [searchQuery, setSearchQuery] = useState('')
+  const [lookupTerm, setLookupTerm] = useState('')
+  const selection = useReaderSelection(readerPage)
   const initial = useMemo(
     () => ({
       chapterIndex: Math.min(Math.max(0, state.chapterIndex), Math.max(0, chapterCount - 1)),
@@ -299,6 +309,12 @@ function ReaderSession({
     [source],
   )
 
+  const openDictionary = useCallback((term = '') => {
+    setLookupTerm(term)
+    setSheet('dictionary')
+    setChrome(false)
+  }, [])
+
   // ---- keyboard ----
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -344,6 +360,10 @@ function ReaderSession({
           e.preventDefault()
           setSheet('search')
           break
+        case 'd':
+        case 'D':
+          openDictionary(selection)
+          break
         case 'Escape':
           setChrome(false)
           break
@@ -354,7 +374,7 @@ function ReaderSession({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [sheet, toggleBookmark])
+  }, [sheet, toggleBookmark, openDictionary, selection])
 
   const goBack = () => {
     flushSave()
@@ -440,6 +460,7 @@ function ReaderSession({
         onBack={goBack}
         onContents={() => setSheet('contents')}
         onSearch={() => setSheet('search')}
+        onDictionary={() => openDictionary(selection)}
         onAppearance={() => setSheet('appearance')}
         onToggleBookmark={() => void toggleBookmark()}
         onScrub={scrub}
@@ -447,6 +468,9 @@ function ReaderSession({
         onNextChapter={() => stepChapter(1)}
       />
 
+      {!sheet && <SelectionLookup text={selection} onLookup={openDictionary} />}
+
+      {sheet === 'dictionary' && <DictionarySheet key={lookupTerm} initialTerm={lookupTerm} lookup={lookup} onClose={() => setSheet(null)} />}
       {sheet === 'contents' && (
         <ContentsSheet
           items={contentsItems}

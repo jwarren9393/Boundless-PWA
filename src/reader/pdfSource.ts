@@ -91,6 +91,22 @@ export async function openPdf(input: Blob | ArrayBuffer | Uint8Array): Promise<P
       }
       return { width: cssWidth, height: cssHeight }
     },
+    async getCover() {
+      try {
+        const page = await doc.getPage(1)
+        const base = page.getViewport({ scale: 1 })
+        const viewport = page.getViewport({ scale: Math.min(2, 360 / base.width) })
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.floor(viewport.width))
+        canvas.height = Math.max(1, Math.floor(viewport.height))
+        await page.render({ canvas, viewport }).promise
+        page.cleanup()
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
+        return blob ?? undefined
+      } catch {
+        return undefined // a cover is a nicety; never fail an import over it
+      }
+    },
     dispose() {
       void task.destroy()
     },

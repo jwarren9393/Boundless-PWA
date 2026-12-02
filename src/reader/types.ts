@@ -72,6 +72,8 @@ export interface TextBookSource {
   getChapter(i: number): Promise<Chapter>
   /** Turns an in-book image path into something an `<img>` can show (blob URL). */
   getImageUrl(path: string): Promise<string | undefined>
+  /** The cover image, if the book has one (EPUB only). Used by the library importer. */
+  getCover?(): Promise<Blob | undefined>
   /** Frees object URLs and caches. */
   dispose(): void
 }
@@ -95,6 +97,8 @@ export interface PdfBookSource {
     fitHeight: number,
     signal?: AbortSignal,
   ): Promise<{ width: number; height: number } | null>
+  /** The first page as a small JPEG, for the library. */
+  getCover?(): Promise<Blob | undefined>
   dispose(): void
 }
 

@@ -35,7 +35,8 @@ export default defineConfig({
       },
       workbox: {
         // .mjs = the PDF engine's worker; cached so PDFs open offline too.
-        globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff2}'],
+        // glossaries/*.json.gz = the built-in series glossaries; cached so they can be installed offline too.
+        globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff2}', 'glossaries/*.json.gz'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallback: '/index.html',
       },

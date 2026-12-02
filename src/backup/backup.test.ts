@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { BoundlessDatabase } from '@/db/boundlessDb'
-import { deleteBook, saveReadingPosition, updateSettings, upsertBook } from '@/db/repo'
+import { deleteBook, loadSettings, saveReadingPosition, updateSettings, upsertBook } from '@/db/repo'
 import { KV_KEYS } from '@/db/schema'
 import { readSnapshot } from '@/library/snapshot'
 import { freshDb, makeBook } from '@/test/helpers'
+import { installGlossary, parseGlossary } from '@/dictionary/glossaries'
 import { backupFileName, buildBackup, previewRestore, restoreBackup, serializeBackup } from './backup'
 import { BACKUP_FORMAT, BACKUP_VERSION, parseBackup } from './backupFormat'
 
@@ -174,5 +175,42 @@ describe('restore modes', () => {
     await restoreBackup(target, backup, 'replace')
     expect(await target.books.get('a')).toBeUndefined()
     expect(await target.tombstones.get('a')).toEqual({ bookId: 'a', deletedAt: 500 })
+  })
+})
+
+describe('Phase 3 data stays local', () => {
+  async function seedDictionaryData(db: BoundlessDatabase) {
+    await installGlossary(db, parseGlossary({ id: 'tolkien', name: 'Tolkien', terms: { Ainur: 'SECRET-GLOSSARY-TEXT' } }), { bundled: true })
+    await db.dictionaryWords.put({ word: 'zebra', meanings: '[{"definition":"SECRET-DICTIONARY-TEXT"}]' })
+    await db.kv.put({ key: KV_KEYS.dictionaryMeta, value: { name: 'Dict', wordCount: 1, installedAt: 1 }, updatedAt: 1 })
+    await db.kv.put({ key: KV_KEYS.glossaryOptOuts, value: ['cosmere'], updatedAt: 1 })
+  }
+
+  it('backups contain no glossaries, dictionary words or their settings', async () => {
+    await seed(source)
+    await seedDictionaryData(source)
+    const text = serializeBackup(await buildBackup(source))
+    expect(text).not.toContain('SECRET-GLOSSARY-TEXT')
+    expect(text).not.toContain('SECRET-DICTIONARY-TEXT')
+    expect(text).not.toContain('glossary-optouts')
+    expect(text).not.toContain('dictionary-meta')
+  })
+
+  it('restoring a backup (even in replace mode) leaves installed glossaries and the dictionary alone', async () => {
+    await seed(source)
+    const backup = await buildBackup(source)
+    await seedDictionaryData(target)
+    await restoreBackup(target, backup, 'replace')
+    expect(await target.glossaryPacks.count()).toBe(1)
+    expect(await target.glossaryTerms.count()).toBe(1)
+    expect(await target.dictionaryWords.count()).toBe(1)
+    expect(await target.kv.get(KV_KEYS.glossaryOptOuts)).toBeTruthy()
+  })
+
+  it('remembers the chosen library view and sort order', async () => {
+    await updateSettings(source, { libraryViewMode: 'bookshelf', librarySortMode: 'author' }, 5)
+    await restoreBackup(target, await buildBackup(source), 'merge')
+    const restored = await loadSettings(target)
+    expect(restored).toMatchObject({ libraryViewMode: 'bookshelf', librarySortMode: 'author' })
   })
 })

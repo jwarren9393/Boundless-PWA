@@ -2,19 +2,24 @@
 
 A private, **offline-first book reader that runs in your browser** and installs like an app. Import your own **EPUB, TXT and PDF** books, read them in a fast, distraction-free reader, and keep everything on your own device. No account, no tracking, no server.
 
-**Version:** 0.2.0 (Phase 2 of 5) · This is the web rewrite of the Flutter app **Boundless**.
+**Version:** 0.3.0 (Phase 3 of 5) · This is the web rewrite of the Flutter app **Boundless**.
 
-> **What works today:** the app shell, settings, **backup / restore**, and the **reader** — add EPUB / TXT / PDF files with *Add books* and read them. The full import (folders, covers), series shelves, dictionary and sync are coming in the next phases (see [Roadmap](#roadmap)).
+> **What works today:** the app shell, settings, **backup / restore**, the **reader**, the full **library** (import files or whole folders, covers, series shelves, search, collections) and **offline look-ups** (built-in series glossaries plus an installable English dictionary). Cloud sync is coming next (see [Roadmap](#roadmap)).
 
 ---
 
 ## Features
 
-### Available now (Phases 1–2)
+### Available now (Phases 1–3)
 
 | Feature | Details |
 |---------|---------|
-| **Add books** | Library → *Add books*: pick one or more EPUB / TXT / PDF files. Adding a book you already have is skipped; adding a book whose details came from a backup re-attaches your progress and bookmarks. (A fuller import — folders, drag-and-drop, covers — comes in Phase 3) |
+| **Add books** | Library → *Add books* (pick files), *Add folder* (a whole folder, including sub-folders), or just **drag files or folders onto the page**. EPUB, TXT and PDF. Books you already have are skipped; a book whose details came from a backup gets its progress, tags and bookmarks re-attached. A progress bar shows the import and you can cancel it |
+| **Smart details** | Title, author and series come from the book itself (including Calibre series), otherwise from folders laid out as `Author / Series / Title`, otherwise from the file name (`01 - Title - Author.epub`). Covers are taken from EPUBs (and the first page of PDFs) |
+| **Library views** | Grid, Compact, List, or **Shelves** (Author → Series, in reading order with `#1`, `#2` badges). A **Currently reading** shelf, search (title / author / series), sort (recently opened, title, author, progress) and collection chips. Your view and sort are remembered |
+| **Manage a book** | The ⋯ button: open, edit title/author/series/number, add to collections, mark as unread, delete (its file, cover and progress are removed) |
+| **Look up words** | Select a word or phrase in the book and tap **Look up** (or press `D`, or the book button in the top bar). Built-in series glossaries (Tolkien, A Song of Ice and Fire, Cosmere, Wheel of Time) are shown first, then the English dictionary if you installed one. Tap any word in a definition to look *that* up (← goes back), or type a word |
+| **Dictionary & glossaries** | Settings → Dictionary & glossaries: switch glossaries on/off, remove or restore them, import your own glossary file, install an English dictionary pack (see [Installing the English dictionary](#installing-the-english-dictionary)) |
 | **Reader** | EPUB (with chapters, contents and images), TXT (chapters detected from headings) and PDF. Page-turn reading: tap the right/left side of the screen, swipe, mouse wheel, or keyboard (←/→, PageUp/PageDown, Space) |
 | **Menu that never shifts the text** | Tap the middle (or press `M`) to show the top and bottom bars. They float *over* the page, so the text never moves or reflows when they appear |
 | **Keeps your place** | Your position is saved as chapter + character, so changing font size, resizing the window or rotating the phone puts you back on the same text |
@@ -25,7 +30,7 @@ A private, **offline-first book reader that runs in your browser** and installs 
 | **Installable PWA** | Works offline once loaded; can be installed to your desktop or phone home screen |
 | **Light / dark / system theme** | Switch in Settings → Appearance; no flash when the app opens |
 | **Reading defaults** | Set default font size (12–32), line height (1.2–2.4), font, margins and reader theme (light / sepia / dark) — also changeable inside the reader |
-| **Library screen** | Shows your books with tags, series, progress bar and a "file missing" marker (e.g. after restoring a backup on a new device) |
+| **"File missing" marker** | After restoring a backup on a new device your books show up with their details but no file; add the same files again and everything re-attaches |
 | **Backup — export** | Settings → Backup & restore → *Download backup* saves a `boundless-backup-YYYY-MM-DD.json` file with your library details, reading progress, bookmarks, tags and settings |
 | **Backup — import** | Choose a backup file, see exactly what will change, then **Merge** (recommended — newest edit wins, deleted books stay deleted) or **Replace** (make this device match the backup) |
 | **Safe by design** | Invalid or damaged backup files are rejected with a clear message; broken entries are skipped, not trusted |
@@ -35,14 +40,13 @@ A private, **offline-first book reader that runs in your browser** and installs 
 
 | Phase | What you will get |
 |-------|-------------------|
-| **3 — Library & dictionary** | Import files or whole folders, series/author shelves, collections, search & sort, offline dictionary, series glossaries (Tolkien, A Song of Ice and Fire, Cosmere, Wheel of Time) |
 | **4 — Cloud sync (optional)** | Sync between devices through **your own** Cloudflare R2 bucket. Built now, **switched off** until you set it up |
 | **5 — Polish** | Install/offline checks, update prompts, keyboard shortcuts, testing |
 
 ### Known limits of the reader
 
 - Books show as **plain text** (no bold/italic/links inside a paragraph); images are kept. Links to websites are ignored; links inside the book work.
-- **PDF** pages are drawn as images: no text selection yet, no password-protected PDFs, and some Chinese/Japanese/Korean fonts may not display.
+- **PDF** pages are drawn as images: no text selection yet (so no tap-to-look-up on PDF pages — use the book button and type the word), no password-protected PDFs, and some Chinese/Japanese/Korean fonts may not display.
 - The percentage and slider are an estimate for a moment after opening a big book, until it has been measured in the background.
 - Tested in Chrome/Edge. Safari and Firefox should work but haven't been checked; the search highlight needs a recent browser (the jump still works without it).
 
@@ -58,7 +62,7 @@ A private, **offline-first book reader that runs in your browser** and installs 
 
 - Everything lives in your browser's **IndexedDB** on this device.
 - **No telemetry**, no analytics, no accounts.
-- **Backups contain details only** — titles, progress, bookmarks, tags, settings. They do **not** contain the book files themselves, and never contain sync passwords/tokens. After restoring on a new device, import the same book files again and your progress re-attaches automatically.
+- **Backups contain details only** — titles, progress, bookmarks, tags, settings. Glossaries and the dictionary are not part of a backup (they are re-installable). They do **not** contain the book files themselves, and never contain sync passwords/tokens. After restoring on a new device, import the same book files again and your progress re-attaches automatically.
 - Clearing site data in your browser deletes the library — export a backup first, and use *Protect my library* in Settings.
 
 ---
@@ -75,13 +79,26 @@ npm run dev        # open http://localhost:5174
 | Command | What it does |
 |---------|--------------|
 | `npm run dev` | Dev server with live reload |
-| `npm test` | Run the 171 automated tests |
+| `npm test` | Run the 292 automated tests |
 | `npm run build` | Type-check and build the production app (also creates the offline service worker) |
 | `npm run preview` | Serve the production build at http://localhost:4174 — use this to try **install** and **offline** |
 | `npm run lint` | Code lint |
 
-To try the reader: open the library, click **Add books**, choose an EPUB / TXT / PDF, then click the book. Dev builds also have *Settings → Developer → Add demo books* (library cards only — they have no book file, so they show "file missing").
+To try the reader: open the library, click **Add books** (or drag files onto the page), choose EPUB / TXT / PDF files, then click a book. Series glossaries install themselves in the background the first time the app loads (needs a connection that one time). Dev builds also have *Settings → Developer → Add demo books* (library cards only — they have no book file, so they show "file missing").
 
+### Installing the English dictionary
+
+The series glossaries come with the app. The full **English dictionary** is large, so you add it yourself once:
+
+1. Run the converter on the Boundless (Flutter) dictionary database:
+   `node scripts/convert-dictionary.mjs "..\Boundless\assets\dictionary\boundless-dictionary.db.gz" dictionary.ndjson.gz` (needs Node 22 or newer; takes about 20 seconds and writes a ~26 MB file).
+2. In the app: Settings → Dictionary & glossaries → **Install a dictionary pack…** and choose that file. Installing 940,825 words takes about a minute, once; the app stays usable meanwhile. After that, look-ups are instant and work offline.
+
+You can also make your own pack: a text file with one JSON object per line (first line is a header) — the format is shown in the same Settings screen under "How do I make a dictionary pack?".
+
+### Glossary credits
+
+Series glossaries are adapted from Fictionaries StarDict packs (GFDL 1.3), themselves derived from fan wiki content (Tolkien Gateway, A Wiki of Ice and Fire, Coppermind, Encyclopaedia WoT, etc.). Not affiliated with those wikis or the original authors.
 ### Trying backup & restore
 
 1. Settings → Developer → **Add demo books** (dev builds).
@@ -110,7 +127,7 @@ The original Flutter app's docs are kept, read-only, in [`docs/flutter-reference
 
 1. ✅ **Phase 1** — PWA shell, Dexie database, JSON export/import
 2. ✅ **Phase 2** — Reader engine (smooth pagination, typography/themes, immersive overlay, bookmarks, search)
-3. ⬜ **Phase 3** — Library management, offline dictionary, series glossaries
+3. ✅ **Phase 3** — Library management, offline dictionary, series glossaries
 4. ⬜ **Phase 4** — Cloudflare R2 sync (built, dormant until configured)
 5. ⬜ **Phase 5** — Installability / offline verification, polish, testing
 

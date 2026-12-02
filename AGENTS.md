@@ -24,7 +24,7 @@
 | Stack | React 19 + TypeScript + Vite + Tailwind CSS v4 + `vite-plugin-pwa` + Dexie (IndexedDB) + Vitest |
 | Same stack pattern as | Anima PWA (`../Anima/web_pwa`) |
 | Platforms | Any modern browser; installable to desktop / Android home screen |
-| Version | `0.2.0` (Phase 2 done) |
+| Version | `0.3.0` (Phase 3 done) |
 | GitHub | `https://github.com/jwarren9393/Boundless-PWA` (**private**) |
 | Hosting plan | Cloudflare Pages (static) — optional Worker + R2 later for sync |
 
@@ -58,25 +58,34 @@ Header hygiene: bump **Last updated** (and test count) on documents you touch.
 
 ## Current status
 
-**Phase:** Phase 2 complete — **waiting for owner review before Phase 3**
+**Phase:** Phase 3 complete — **waiting for owner review before Phase 4**
 **Last updated:** 2026-12-02
-**Tests:** 171 passing (`npm test`) · `npm run build` and `npm run lint` clean
+**Tests:** 292 passing (`npm test`) · `npm run build` and `npm run lint` clean
 
-**Last agent action:** Built the Phase 2 reader engine: TXT / EPUB (`jszip`) / PDF (`pdfjs-dist`, lazy) parsers, a paginated reader that never lays out a whole book at once, typography + light/sepia/dark reader themes, a fixed-position overlay menu that never changes the text layout, bookmarks, in-book search, contents sheet. Added a minimal "Add books" picker so the reader can be used before Phase 3's full import. Created the private GitHub repo and pushed. Checked the reader by hand in Chrome (EPUB, TXT, PDF, search + highlight, bookmarks, themes, resize/typography keep your place).
+**Last agent action:** Built Phase 3. Library: batch import (multi-file, whole folder via File System Access API with a `webkitdirectory` fallback, drag-and-drop of files/folders), metadata from EPUB/Calibre → `Author/Series/Title` folders → file names, EPUB/PDF cover thumbnails, progress + cancel; Grid / Compact / List / Author → Series bookshelf views, Currently reading shelf, search, sort, collection chips + tag editor, edit details, mark unread, delete. Dictionary: schema v2, bundled series glossaries (auto-seeded in the background, opt-out on removal, custom import), installable English dictionary pack (NDJSON, streamed install; `scripts/convert-dictionary.mjs` makes one from the Flutter SQLite database), reader look-up sheet (selection chip / `D` key / toolbar button, nested taps with back-stack, typed look-up, glossaries first). Checked by hand in Chrome with the real 940,825-word dictionary and the four bundled glossaries.
 
 ### What works today
 
 - App shell with responsive nav (side rail on desktop, bottom tabs on phones), System/Light/Dark theme without flash on load
-- Dexie database `boundless_pwa` v1: `books`, `readingState`, `tombstones`, `kv`, `bookFiles`, `covers`
-- Library screen lists whatever is in the database (cards with tags, series, progress, "file missing" badge) and has an **Add books** button (multi-file picker; id = SHA-256 of the file, so re-adding a book re-attaches its restored progress)
-- Settings: theme, reading defaults (font size / line height / font family / margins / reader theme), storage usage + "protect my library", dormant Cloud-sync card
-- **Backup & restore:** export JSON; import with validation, preview of changes, **Merge** or **Replace**
-- **Reader** (`/read/:id`, fullscreen): EPUB / TXT / PDF; tap zones, swipe, wheel, keyboard; position = chapter + character offset (PDF: page); progress slider; bookmarks (toggle, list, jump, delete); search with snippets and highlighted jump; contents / TOC sheet; Appearance sheet (theme, size, line spacing, font, margins)
+- Dexie database `boundless_pwa` **v2**: `books`, `readingState`, `tombstones`, `kv`, `bookFiles`, `covers` + (local-only, never exported) `glossaryPacks`, `glossaryTerms`, `dictionaryWords`
+- **Library:** Add books / Add folder / drag-and-drop (id = SHA-256 of the file; duplicates skipped; a restored-from-backup book gets its file, cover, progress and bookmarks re-attached); import progress bar with cancel and a per-file summary; four views (Grid, Compact, List, Shelves = Author → Series with `#N` badges); Currently reading shelf; search (title/author/series); sort (recent / title / author / progress — the chosen view and sort are remembered in settings); collection chips; per-book ⋯ menu (open, edit details, collections, mark unread, delete)
+- **Dictionary & glossaries** (Settings → Dictionary & glossaries): four built-in series glossaries (Tolkien, A Song of Ice and Fire, Cosmere, Wheel of Time), on/off switch, remove (remembered, so not re-added), restore, import your own `.json`/`.json.gz`; install / replace / remove an English dictionary pack
+- **Reader look-up:** select text → floating "Look up" chip, or `D`, or the book button in the top bar; fixed-height sheet, series glossaries above the English entry, tap a word in a definition to look it up (← back-stack), type a word
+- Settings: theme, reading defaults, storage usage + "protect my library", dormant Cloud-sync card
+- **Backup & restore:** export JSON; import with validation, preview of changes, **Merge** or **Replace** (glossaries/dictionary are never part of a backup)
+- **Reader** (`/read/:id`, fullscreen): EPUB / TXT / PDF; tap zones, swipe, wheel, keyboard; position = chapter + character offset (PDF: page); progress slider; bookmarks; search; contents / TOC sheet; Appearance sheet
 - Dev builds only: Settings → Developer → "Add demo books"
 
 ### Not built yet (by design)
 
-Folder/drag-drop import, covers, series/author views, dictionary, glossaries, sync. See roadmap.
+Sync (Phase 4), install/offline verification and polish (Phase 5). See roadmap.
+
+### Known snags (Phase 3)
+
+- Installing the full 940k-word dictionary takes about a minute (one time; the page stays usable). Lookups afterwards take a few ms.
+- The first launch needs to be online once for the glossaries to be fetched, **unless** the service worker has already precached them (it does after the first load of a production build).
+- Folder pick and drag-and-drop of real folders can't be driven by browser automation, so those paths are covered by unit tests with fake directory handles / entries rather than by hand.
+- The glossary packs contain some very common words (e.g. "As"), because they come from wiki dumps; this matches the Flutter app.
 
 ---
 
@@ -102,12 +111,12 @@ Pause after each phase and summarize before moving on.
 - [x] Reader route is fullscreen (routed outside the shell)
 - [x] Minimal "Add books" picker + content-hash ids (`src/library/quickImport.ts`) so the reader is usable now; Phase 3 builds the real import on top of it
 
-### Phase 3 — Library management, dictionary, glossaries
+### Phase 3 — Library management, dictionary, glossaries — **DONE (2026-12-02)**
 
-- [ ] Import: multiple files, whole folder (File System Access API where available, `webkitdirectory` fallback), drag-and-drop; id = content hash; duplicate skip; metadata from EPUB (Calibre series), path (`Author/Series/Title`) and file name; cover extraction
-- [ ] Series / author views (bookshelf grouped Author → Series, `#N` badges), grid/compact/list views, search, sort, tags/collections, Currently-reading shelf, mark unread, delete
-- [ ] Offline dictionary lookup (select word → Look up; nested lookups; installable data pack stored in IndexedDB)
-- [ ] Series glossaries — bundled packs (Tolkien, ASOIAF, Cosmere, Wheel of Time) from the Flutter repo's `.json.gz` files, decoded in-browser (`DecompressionStream('gzip')`), plus custom JSON import; glossaries checked before the English dictionary
+- [x] Import: multiple files, whole folder (File System Access API where available, `webkitdirectory` fallback), drag-and-drop; id = content hash; duplicate skip; metadata from EPUB (Calibre series), path (`Author/Series/Title`) and file name; cover extraction
+- [x] Series / author views (bookshelf grouped Author → Series, `#N` badges), grid/compact/list views, search, sort, tags/collections, Currently-reading shelf, mark unread, delete
+- [x] Offline dictionary lookup (select word → Look up; nested lookups; installable data pack stored in IndexedDB)
+- [x] Series glossaries — bundled packs (Tolkien, ASOIAF, Cosmere, Wheel of Time) from the Flutter repo's `.json.gz` files, decoded in-browser (`DecompressionStream('gzip')`), plus custom JSON import; glossaries checked before the English dictionary
 
 ### Phase 4 — Cloudflare R2 sync (built, dormant)
 
@@ -148,6 +157,18 @@ Pause after each phase and summarize before moving on.
 | 2026-12-02 | `jszip` and `pdfjs-dist` are **dynamic imports** (`openBook.ts`); pdf.js worker bundled via `?url` and precached | Initial JS stays small; PDF code only loads for PDFs; works offline |
 | 2026-12-02 | New settings fields (`fontFamily`, `margin`) added with defaults and **no `BACKUP_VERSION` bump** | `normalizeSettings` fills missing fields, so old backups still load |
 | 2026-12-02 | Search jump highlight uses the CSS Custom Highlight API (`::highlight(search-hit)`) | No DOM mutation of the page; harmless if the browser lacks it (the jump still works) |
+| 2026-12-02 | `quickImport.ts` became `importer.ts` (single file + batch). Import runs **one file at a time** and yields between files | Keeps memory flat and the page responsive; cancel stops before the next file |
+| 2026-12-02 | Book metadata = **embedded ?? folder path ?? file name** (`library/metadata.ts`). Two improvements over Flutter: `01 - Title` (number, no author) is accepted; if the part after " - " in the file name doesn't match a known author, it stays in the title | Folder libraries get series/author for free; "Dune - Messiah" is not split into author "Messiah" |
+| 2026-12-02 | Folder import paths are **relative to the picked folder** (its own name is dropped) | `Author/Series/Title` rules then work whatever the root folder is called |
+| 2026-12-02 | Covers are thumbnails ≤ 360 px wide (JPEG) stored in `covers`; shown through a `data:` URL hook (`useCoverUrl`) | Small enough that data URLs are fine, and there is no object URL to leak or revoke (which also misbehaves under React StrictMode) |
+| 2026-12-02 | Dexie **schema v2** adds `glossaryPacks`, `glossaryTerms` (`[packId+key]`, `key`, `packId`), `dictionaryWords`; v1 untouched | Per the schema rule. These tables and their kv keys (`dictionary-meta`, `glossary-optouts`) are **local-only** and never in backups or R2 sync |
+| 2026-12-02 | Glossary/dictionary data is **never part of a snapshot**; restoring a backup (even Replace) leaves it alone (tested) | They are re-installable data, and are big |
+| 2026-12-02 | Bundled glossaries are served from `public/glossaries/*.json.gz`, **seeded on launch** (skipped if installed or opted out), also **precached** by the service worker | Works offline after the first load; the `maybeGunzip` step passes plain data through because some servers transparently un-gzip `.gz` files |
+| 2026-12-02 | Removing a *bundled* glossary records an opt-out in `kv['glossary-optouts']`; "Restore built-in glossaries" clears it | The owner's removal must survive the next launch |
+| 2026-12-02 | English dictionary = installable **NDJSON pack** (`boundless-dictionary-pack`, optionally gzipped), streamed in 4000-word batches; header validated **before** anything is cleared; failure/cancel clears the partial dictionary | The Flutter dictionary is a 140 MB SQLite file that a browser can't open without shipping an engine. `scripts/convert-dictionary.mjs` (Node 22+, `node:sqlite`) converts it (940,825 words → 26 MB gz) |
+| 2026-12-02 | Look-up order: candidates = whole phrase → without possessive → first word (→ without possessive); **glossary hits (enabled packs) are shown above the English entry**; dictionary redirects (`pointsTo`) are followed up to 2 levels | Same behaviour as Flutter; "ran" → "run" |
+| 2026-12-02 | Tap-a-word inside a definition uses the browser caret APIs (`caretPositionFromPoint` / `caretRangeFromPoint`) plus a "pointer really on the word" check | One text node per definition instead of thousands of buttons; clicking blank space after a line doesn't look up the last word |
+| 2026-12-02 | The reader's "Look up" chip is `position: fixed` and only appears for selections inside the page (≤ 80 chars) | Never changes the page layout (same rule as the menu bars) |
 
 ---
 
@@ -156,10 +177,12 @@ Pause after each phase and summarize before moving on.
 ```bash
 npm install
 npm run dev        # http://localhost:5174
-npm test           # vitest (171 tests)
+npm test           # vitest (292 tests)
 npm run build      # tsc -b && vite build  (also generates the service worker)
 npm run preview    # serve the built app at http://localhost:4174 (use this to check install/offline)
 npm run lint       # oxlint
+# make an installable dictionary pack from the Flutter database (Node 22+):
+node scripts/convert-dictionary.mjs "..\Boundless\assets\dictionary\boundless-dictionary.db.gz" dictionary.ndjson.gz
 ```
 
 ---
@@ -177,7 +200,10 @@ npm run lint       # oxlint
 
 ## Conventions
 
-- Feature folders under `src/` (`db`, `models`, `library`, `backup`, `reader`, `screens`, `components`, `hooks`); add `src/dictionary`, `src/sync` as those phases land
+- Feature folders under `src/` (`db`, `models`, `library`, `backup`, `reader`, `dictionary`, `screens`, `components`, `hooks`); add `src/sync` when Phase 4 lands
+- React hooks/helpers live in their own `.ts` files (`useCoverUrl.ts`, `useImporter.ts`, `useReaderSelection.ts`) so component files only export components (keeps lint clean)
+- Never use `browser_snapshot`-style full page dumps when checking the library by hand in a browser: with many books they are huge. Query the DOM with `Runtime.evaluate` instead
+- Manual browser checks that need big files: copy them temporarily into `public/` and **delete them afterwards** (never commit them)
 - Component tests that need a DOM start with `// @vitest-environment happy-dom` (the default environment is node); use `stubLayout` from `src/test/dom.ts` for sizes
 - Pure logic (merge, validation, parsing, pagination math) in plain `.ts` files with unit tests; React components stay thin
 - Database access only through `src/db/repo.ts` (or the snapshot functions) — never scatter raw table writes through components

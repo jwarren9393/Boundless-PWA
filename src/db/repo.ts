@@ -42,6 +42,92 @@ export async function upsertBook(
   return saved
 }
 
+/**
+ * Stores a freshly imported book: its record, its file and (optionally) its cover — all or nothing.
+ * Clears any tombstone, so re-importing a book you deleted earlier brings it back.
+ */
+export async function addImportedBook(
+  database: BoundlessDatabase,
+  input: { book: BookRecord; blob: Blob; cover?: Blob },
+  now: number = Date.now(),
+): Promise<BookRecord> {
+  const saved: BookRecord = { ...input.book, tags: normalizeTags(input.book.tags), updatedAt: now }
+  await database.transaction(
+    'rw',
+    [database.books, database.tombstones, database.bookFiles, database.covers],
+    async () => {
+      await database.bookFiles.put({ bookId: saved.id, blob: input.blob })
+      if (input.cover) await database.covers.put({ bookId: saved.id, blob: input.cover })
+      await database.books.put(saved)
+      await database.tombstones.delete(saved.id)
+    },
+  )
+  return saved
+}
+
+/**
+ * Gives an existing book (whose details came from a backup) its file back. Metadata, progress,
+ * tags and bookmarks are left exactly as they are; a cover is added only if there isn't one yet.
+ */
+export async function attachBookFile(
+  database: BoundlessDatabase,
+  bookId: string,
+  blob: Blob,
+  cover?: Blob,
+): Promise<void> {
+  await database.transaction('rw', [database.bookFiles, database.covers], async () => {
+    await database.bookFiles.put({ bookId, blob })
+    if (cover && !(await database.covers.get(bookId))) await database.covers.put({ bookId, blob: cover })
+  })
+}
+
+export interface BookDetailsPatch {
+  title?: string
+  /** `''` / `null` removes the value. */
+  author?: string | null
+  series?: string | null
+  seriesIndex?: number | null
+}
+
+/** Edits title / author / series / series number. A blank title is ignored; blank others are removed. */
+export async function updateBookDetails(
+  database: BoundlessDatabase,
+  bookId: string,
+  patch: BookDetailsPatch,
+  now: number = Date.now(),
+): Promise<BookRecord | undefined> {
+  return database.transaction('rw', database.books, async () => {
+    const current = await database.books.get(bookId)
+    if (!current) return undefined
+    const next: BookRecord = { ...current, updatedAt: now }
+    const text = (v: string | null | undefined) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '')
+    if (patch.title !== undefined && text(patch.title)) next.title = text(patch.title)
+    for (const key of ['author', 'series'] as const) {
+      if (patch[key] === undefined) continue
+      const value = text(patch[key])
+      if (value) next[key] = value
+      else delete next[key]
+    }
+    if (patch.seriesIndex !== undefined) {
+      if (patch.seriesIndex !== null && Number.isFinite(patch.seriesIndex) && patch.seriesIndex > 0) next.seriesIndex = patch.seriesIndex
+      else delete next.seriesIndex
+    }
+    await database.books.put(next)
+    return next
+  })
+}
+
+/** Clears reading progress and "last opened" so the book leaves "Currently reading". Bookmarks are kept. */
+export async function markBookUnread(database: BoundlessDatabase, bookId: string, now: number = Date.now()): Promise<void> {
+  await database.transaction('rw', database.readingState, async () => {
+    const current = await database.readingState.get(bookId)
+    if (!current) return
+    const next: ReadingState = { ...current, chapterIndex: 0, charOffset: 0, progress: 0, updatedAt: now }
+    delete next.lastOpenedAt
+    await database.readingState.put(next)
+  })
+}
+
 export async function setBookTags(
   database: BoundlessDatabase,
   bookId: string,

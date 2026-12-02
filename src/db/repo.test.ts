@@ -2,11 +2,16 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { BoundlessDatabase } from './boundlessDb'
 import { KV_KEYS } from './schema'
 import {
+  addImportedBook,
+  attachBookFile,
+  addBookmark,
   deleteBook,
   getReadingState,
   loadSettings,
+  markBookUnread,
   saveReadingPosition,
   setBookTags,
+  updateBookDetails,
   updateSettings,
   upsertBook,
 } from './repo'
@@ -21,7 +26,7 @@ beforeEach(async () => {
 describe('database schema', () => {
   it('creates all expected tables', () => {
     expect(db.tables.map((t) => t.name).sort()).toEqual(
-      ['bookFiles', 'books', 'covers', 'kv', 'readingState', 'tombstones'].sort(),
+      ['bookFiles', 'books', 'covers', 'dictionaryWords', 'glossaryPacks', 'glossaryTerms', 'kv', 'readingState', 'tombstones'].sort(),
     )
   })
 
@@ -102,5 +107,55 @@ describe('settings', () => {
     expect(next.reader.fontSize).toBe(24)
     expect(next.reader.theme).toBe(DEFAULT_SETTINGS.reader.theme)
     expect((await db.kv.get(KV_KEYS.appSettings))?.updatedAt).toBe(200)
+  })
+})
+
+describe('library management (Phase 3)', () => {
+  it('addImportedBook stores record, file and cover together and clears a tombstone', async () => {
+    await upsertBook(db, makeBook('a'), 1000)
+    await deleteBook(db, 'a', 2000)
+    const saved = await addImportedBook(db, { book: makeBook('a', { tags: [' X ', 'x'] }), blob: new Blob(['f']), cover: new Blob(['c']) }, 3000)
+    expect(saved).toMatchObject({ tags: ['X'], updatedAt: 3000 })
+    expect(await db.bookFiles.get('a')).toBeTruthy()
+    expect(await db.covers.get('a')).toBeTruthy()
+    expect(await db.tombstones.get('a')).toBeUndefined()
+  })
+
+  it('attachBookFile restores the file but keeps the saved details, and never overwrites a cover', async () => {
+    await upsertBook(db, makeBook('a', { title: 'Restored title', tags: ['mine'] }))
+    await db.covers.put({ bookId: 'a', blob: new Blob(['old']) })
+    await attachBookFile(db, 'a', new Blob(['file']), new Blob(['new']))
+    expect(await db.bookFiles.get('a')).toBeTruthy()
+    expect(await db.books.get('a')).toMatchObject({ title: 'Restored title', tags: ['mine'] })
+    const cover = await db.covers.get('a')
+    expect(cover).toBeTruthy()
+    // A book that had no cover gets the new one.
+    await upsertBook(db, makeBook('b'))
+    await attachBookFile(db, 'b', new Blob(['file']), new Blob(['new']))
+    expect(await db.covers.get('b')).toBeTruthy()
+  })
+
+  it('updateBookDetails edits fields, removes blanks and ignores a blank title', async () => {
+    await upsertBook(db, makeBook('a', { title: 'Old', author: 'Au', series: 'Se', seriesIndex: 2 }))
+    const next = await updateBookDetails(db, 'a', { title: '  New   Title ', author: '', series: null, seriesIndex: 3 }, 5000)
+    expect(next).toMatchObject({ title: 'New Title', seriesIndex: 3, updatedAt: 5000 })
+    expect(next?.author).toBeUndefined()
+    expect(next?.series).toBeUndefined()
+    const again = await updateBookDetails(db, 'a', { title: '   ', seriesIndex: null })
+    expect(again?.title).toBe('New Title')
+    expect(again?.seriesIndex).toBeUndefined()
+    expect(await updateBookDetails(db, 'missing', { title: 'x' })).toBeUndefined()
+  })
+
+  it('markBookUnread resets progress and "last opened" but keeps bookmarks', async () => {
+    await upsertBook(db, makeBook('a'))
+    await saveReadingPosition(db, 'a', { chapterIndex: 3, charOffset: 40, progress: 0.4 }, 2000)
+    await addBookmark(db, 'a', { chapterIndex: 1, charOffset: 5, label: 'keep me' }, 2500, 'bm1')
+    await markBookUnread(db, 'a', 9000)
+    const state = await getReadingState(db, 'a')
+    expect(state).toMatchObject({ chapterIndex: 0, charOffset: 0, progress: 0 })
+    expect(state.lastOpenedAt).toBeUndefined()
+    expect(state.bookmarks).toHaveLength(1)
+    await expect(markBookUnread(db, 'never-opened')).resolves.toBeUndefined()
   })
 })

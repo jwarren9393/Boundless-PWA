@@ -1,19 +1,25 @@
+import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { Button, EmptyState, SegmentedControl } from '@/components/ui'
 import { db } from '@/db/boundlessDb'
-import { useRef, useState } from 'react'
-import { Button, EmptyState, Notice } from '@/components/ui'
-import { importBookFile, type ImportResult } from '@/library/quickImport'
-import type { BookRecord, ReadingState } from '@/models/book'
+import { markBookUnread } from '@/db/repo'
+import { useSettings } from '@/hooks/useSettings'
+import BookActionsDialog from '@/library/BookActionsDialog'
+import { BookGrid, BookList, Bookshelf, CurrentlyReadingShelf } from '@/library/BookViews'
+import {
+  candidatesFromFiles,
+  candidatesFromFolderInput,
+  pickFolder,
+  supportsDirectoryPicker,
+} from '@/library/folderImport'
+import ImportPanel from '@/library/ImportPanel'
+import { arrangeLibrary, collectTags, currentlyReading, type LibraryItem } from '@/library/shelves'
+import { useFileDrop } from '@/library/useFileDrop'
+import { useImporter } from '@/library/useImporter'
+import { LIBRARY_SORT_MODES, type LibrarySortMode, type LibraryViewMode } from '@/models/settings'
 
-interface LibraryRow {
-  book: BookRecord
-  state?: ReadingState
-  /** False after restoring a backup on a fresh device: metadata is back, the file is not. */
-  hasFile: boolean
-}
-
-async function loadLibrary(): Promise<LibraryRow[]> {
+async function loadLibrary(): Promise<LibraryItem[]> {
   const [books, states, fileIds] = await Promise.all([
     db.books.toArray(),
     db.readingState.toArray(),
@@ -21,135 +27,215 @@ async function loadLibrary(): Promise<LibraryRow[]> {
   ])
   const stateById = new Map(states.map((s) => [s.bookId, s]))
   const withFile = new Set(fileIds)
-  return books
-    .map((book) => ({ book, state: stateById.get(book.id), hasFile: withFile.has(book.id) }))
-    .sort((a, b) => b.book.addedAt - a.book.addedAt)
+  return books.map((book) => ({ book, state: stateById.get(book.id), hasFile: withFile.has(book.id) }))
 }
 
-/**
- * Phase 1: shows whatever is in the database (e.g. after restoring a backup).
- * Importing files, series shelves, search and sorting arrive in Phase 3.
- */
+const VIEW_OPTIONS: { value: LibraryViewMode; label: string }[] = [
+  { value: 'grid', label: 'Grid' },
+  { value: 'compact', label: 'Compact' },
+  { value: 'list', label: 'List' },
+  { value: 'bookshelf', label: 'Shelves' },
+]
+
+const SORT_LABELS: Record<LibrarySortMode, string> = {
+  recent: 'Recently opened',
+  title: 'Title',
+  author: 'Author',
+  progress: 'Progress',
+}
+
 export default function LibraryScreen() {
-  const rows = useLiveQuery(loadLibrary, [])
+  const items = useLiveQuery(loadLibrary, [])
+  const { settings, update } = useSettings()
+  const importer = useImporter()
+  const fileInput = useRef<HTMLInputElement>(null)
+  const folderInput = useRef<HTMLInputElement>(null)
+
+  const [query, setQuery] = useState('')
+  const [tag, setTag] = useState<string | null>(null)
+  const [menuItem, setMenuItem] = useState<string | null>(null)
+
+  const dragging = useFileDrop((collected) => void importer.start(collected))
+
+  const all = useMemo(() => items ?? [], [items])
+  const tags = useMemo(() => collectTags(all), [all])
+  // If the collection you were filtering by disappears (last book removed from it), show everything again.
+  const activeTag = tag && tags.some((t) => t.toLowerCase() === tag.toLowerCase()) ? tag : null
+  const arranged = useMemo(
+    () => arrangeLibrary(all, { query, tag: activeTag, sort: settings.librarySortMode }),
+    [all, query, activeTag, settings.librarySortMode],
+  )
+  const reading = useMemo(() => currentlyReading(all), [all])
+  const filtering = query.trim() !== '' || activeTag !== null
+  const menuTarget = menuItem ? all.find((i) => i.book.id === menuItem) : undefined
+
+  async function addFolder() {
+    if (supportsDirectoryPicker()) {
+      try {
+        const picked = await pickFolder()
+        if (picked) await importer.start(picked)
+      } catch {
+        // Permission denied or similar: fall back to the classic folder input.
+        folderInput.current?.click()
+      }
+    } else {
+      folderInput.current?.click()
+    }
+  }
+
+  const importing = importer.state.running
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-serif text-2xl font-semibold">Library</h1>
-        <AddBooksButton />
+        <h1 className="font-serif text-2xl font-semibold">
+          Library
+          {all.length > 0 && <span className="ml-2 text-sm font-normal text-muted">{all.length} {all.length === 1 ? 'book' : 'books'}</span>}
+        </h1>
+        <div className="flex gap-2">
+          <input
+            ref={fileInput}
+            type="file"
+            multiple
+            hidden
+            accept=".epub,.txt,.text,.pdf,application/epub+zip,text/plain,application/pdf"
+            onChange={(e) => {
+              if (e.target.files?.length) void importer.start(candidatesFromFiles(e.target.files))
+              e.target.value = ''
+            }}
+            data-testid="add-books-input"
+          />
+          <input
+            ref={(el) => {
+              folderInput.current = el
+              // `webkitdirectory` is not in React's types; set it on the element.
+              el?.setAttribute('webkitdirectory', '')
+            }}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              if (e.target.files?.length) void importer.start(candidatesFromFolderInput(e.target.files))
+              e.target.value = ''
+            }}
+            data-testid="add-folder-input"
+          />
+          <Button variant="primary" disabled={importing} onClick={() => fileInput.current?.click()}>
+            Add books
+          </Button>
+          <Button disabled={importing} onClick={() => void addFolder()}>
+            Add folder
+          </Button>
+        </div>
       </div>
 
-      {rows === undefined ? null : rows.length === 0 ? (
+      <ImportPanel state={importer.state} onCancel={importer.cancel} onDismiss={importer.dismiss} />
+
+      {items !== undefined && all.length === 0 ? (
         <EmptyState icon="📚" title="Your library is empty">
-          Use “Add books” to pick EPUB, TXT or PDF files (folder import, series shelves and covers arrive in Phase 3). You can also{' '}
+          Use <strong>Add books</strong> or <strong>Add folder</strong> — or just drag EPUB, TXT and PDF files (or a whole folder) onto this page. For
+          folders laid out as <em>Author / Series / Title</em>, authors and series are picked up automatically. You can also{' '}
           <Link to="/settings/backup" className="text-accent underline">
             restore a backup
           </Link>{' '}
           to bring back your library details.
         </EmptyState>
       ) : (
-        <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-          {rows.map(({ book, state, hasFile }) => (
-            <li key={book.id}>
-              <Link
-                to={`/read/${encodeURIComponent(book.id)}`}
-                className="group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-surface hover:border-accent"
-              >
-                <div className="flex aspect-[2/3] items-center justify-center bg-panel p-3 text-center font-serif text-lg text-muted">
-                  {book.title}
-                </div>
-                <div className="flex flex-1 flex-col gap-1 p-3">
-                  <div className="line-clamp-2 text-sm font-semibold group-hover:text-accent">{book.title}</div>
-                  {book.author && <div className="truncate text-xs text-muted">{book.author}</div>}
-                  {book.series && (
-                    <div className="truncate text-xs text-muted">
-                      {book.series}
-                      {book.seriesIndex !== undefined ? ` #${book.seriesIndex}` : ''}
-                    </div>
-                  )}
-                  {book.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-1">
-                      {book.tags.map((tag) => (
-                        <span key={tag} className="rounded-full bg-panel px-2 py-0.5 text-[10px] text-muted">
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  <div className="mt-auto pt-2">
-                    {!hasFile && <div className="mb-1 text-[10px] font-medium text-danger">File missing — re-import</div>}
-                    <div className="h-1 overflow-hidden rounded-full bg-panel" aria-hidden>
-                      <div
-                        className="h-full bg-accent"
-                        style={{ width: `${Math.round((state?.progress ?? 0) * 100)}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        items !== undefined && (
+          <>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search title, author or series…"
+                aria-label="Search the library"
+                className="min-w-0 flex-1 basis-56 rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent"
+              />
+              <label className="flex items-center gap-2 text-sm">
+                <span className="text-muted">Sort</span>
+                <select
+                  value={settings.librarySortMode}
+                  onChange={(e) => void update({ librarySortMode: e.target.value as LibrarySortMode })}
+                  className="rounded-lg border border-border bg-surface px-2 py-2 text-sm"
+                  disabled={settings.libraryViewMode === 'bookshelf'}
+                  title={settings.libraryViewMode === 'bookshelf' ? 'Shelves are always Author → Series → book number' : undefined}
+                >
+                  {LIBRARY_SORT_MODES.map((m) => (
+                    <option key={m} value={m}>
+                      {SORT_LABELS[m]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <SegmentedControl
+                label="Library view"
+                value={settings.libraryViewMode}
+                options={VIEW_OPTIONS}
+                onChange={(libraryViewMode) => void update({ libraryViewMode })}
+              />
+            </div>
+
+            {tags.length > 0 && (
+              <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Collections">
+                <TagChip label="All" active={activeTag === null} onClick={() => setTag(null)} />
+                {tags.map((t) => (
+                  <TagChip key={t} label={t} active={activeTag?.toLowerCase() === t.toLowerCase()} onClick={() => setTag(t)} />
+                ))}
+              </div>
+            )}
+
+            {!filtering && (
+              <CurrentlyReadingShelf items={reading} onMarkUnread={(item) => void markBookUnread(db, item.book.id)} />
+            )}
+
+            {arranged.length === 0 ? (
+              <EmptyState icon="🔎" title="No books match">
+                Nothing matches {query.trim() ? <>“{query.trim()}”</> : 'this filter'}
+                {activeTag ? <> in “{activeTag}”</> : null}.
+              </EmptyState>
+            ) : settings.libraryViewMode === 'bookshelf' ? (
+              <Bookshelf items={arranged} onMenu={(i) => setMenuItem(i.book.id)} />
+            ) : settings.libraryViewMode === 'list' ? (
+              <BookList items={arranged} onMenu={(i) => setMenuItem(i.book.id)} />
+            ) : (
+              <BookGrid items={arranged} compact={settings.libraryViewMode === 'compact'} onMenu={(i) => setMenuItem(i.book.id)} />
+            )}
+          </>
+        )
+      )}
+
+      {menuTarget && <BookActionsDialog key={menuTarget.book.id} item={menuTarget} allTags={tags} onClose={() => setMenuItem(null)} />}
+
+      {dragging && (
+        <div
+          className="pointer-events-none fixed inset-0 z-50 grid place-items-center border-4 border-dashed border-accent bg-bg/80 text-center"
+          data-testid="drop-overlay"
+        >
+          <div>
+            <div className="text-5xl" aria-hidden>
+              📥
+            </div>
+            <p className="mt-2 font-serif text-xl font-semibold">Drop books or folders to add them</p>
+            <p className="text-sm text-muted">EPUB, TXT and PDF</p>
+          </div>
+        </div>
       )}
     </div>
   )
 }
 
-const STATUS_TEXT: Record<ImportResult['status'], string> = {
-  added: 'added',
-  reattached: 'file re-attached to your saved progress',
-  exists: 'already in your library',
-  unsupported: 'not supported',
-  error: 'could not be read',
-}
-
-/**
- * Phase 2: a basic file picker so there is something to read.
- * (Folder import, drag-and-drop, series/author metadata and covers come in Phase 3.)
- */
-function AddBooksButton() {
-  const input = useRef<HTMLInputElement>(null)
-  const [busy, setBusy] = useState(false)
-  const [results, setResults] = useState<ImportResult[]>([])
-
-  async function onPick(files: FileList | null) {
-    if (!files || files.length === 0) return
-    setBusy(true)
-    setResults([])
-    const out: ImportResult[] = []
-    for (const file of Array.from(files)) {
-      out.push(await importBookFile(db, file))
-      setResults(out.slice())
-    }
-    setBusy(false)
-    if (input.current) input.current.value = ''
-  }
-
+function TagChip({ label, active, onClick }: { label: string; active: boolean; onClick(): void }) {
   return (
-    <div className="flex flex-col items-end gap-2">
-      <input
-        ref={input}
-        type="file"
-        multiple
-        hidden
-        accept=".epub,.txt,.text,.pdf,application/epub+zip,text/plain,application/pdf"
-        onChange={(e) => void onPick(e.target.files)}
-        data-testid="add-books-input"
-      />
-      <Button variant="primary" disabled={busy} onClick={() => input.current?.click()}>
-        {busy ? 'Adding…' : 'Add books'}
-      </Button>
-      {results.length > 0 && (
-        <div className="w-full max-w-md space-y-1" aria-live="polite">
-          {results.map((r, i) => (
-            <Notice key={i} tone={r.status === 'error' || r.status === 'unsupported' ? 'error' : 'success'}>
-              <strong>{r.book?.title ?? r.fileName}</strong>: {STATUS_TEXT[r.status]}
-              {r.message ? ` — ${r.message}` : ''}
-            </Notice>
-          ))}
-        </div>
-      )}
-    </div>
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`shrink-0 rounded-full border px-3 py-1 text-sm ${
+        active ? 'border-accent bg-accent font-semibold text-accent-contrast' : 'border-border bg-surface text-text hover:bg-panel'
+      }`}
+    >
+      {label}
+    </button>
   )
 }

@@ -1,0 +1,70 @@
+{
+  "id": "silmarillion-sample",
+  "name": "Silmarillion (sample)",
+  "terms": {
+    "Ainur": {
+      "definition": "The Holy Ones; the first beings created by Eru Ilúvatar before the world was made.",
+      "partOfSpeech": "proper noun"
+    },
+    "Valar": {
+      "definition": "The Powers of Arda; the greatest of the Ainur who entered the world to shape and govern it.",
+      "partOfSpeech": "proper noun"
+    },
+    "Maiar": {
+      "definition": "Lesser Ainur who entered Arda to assist the Valar; includes beings later known as wizards and balrogs.",
+      "partOfSpeech": "proper noun"
+    },
+    "Eru": {
+      "definition": "Eru Ilúvatar, the One; the supreme creator in Tolkien's legendarium.",
+      "partOfSpeech": "proper noun"
+    },
+    "Ilúvatar": {
+      "definition": "Another name for Eru, the creator of the Ainur and of Eä (the universe).",
+      "partOfSpeech": "proper noun"
+    },
+    "Arda": {
+      "definition": "The world that is; the realm encompassing Middle-earth and the lands of the Valar.",
+      "partOfSpeech": "proper noun"
+    },
+    "Eä": {
+      "definition": "The created universe; literally “It is” or “Let it be,” spoken by Eru at the making of the world.",
+      "partOfSpeech": "proper noun"
+    },
+    "Melkor": {
+      "definition": "The most powerful of the Ainur who rebelled against Eru; later called Morgoth, the first Dark Lord.",
+      "partOfSpeech": "proper noun"
+    },
+    "Morgoth": {
+      "definition": "Name given to Melkor after his theft of the Silmarils; the Black Enemy of the World.",
+      "partOfSpeech": "proper noun"
+    },
+    "Silmarils": {
+      "definition": "Three jewels forged by Fëanor containing the light of the Two Trees of Valinor.",
+      "partOfSpeech": "proper noun"
+    },
+    "Valinor": {
+      "definition": "The Blessed Realm of the Valar in Aman, lit by the Two Trees before their destruction.",
+      "partOfSpeech": "proper noun"
+    },
+    "Quendi": {
+      "definition": "The Elves; the Firstborn Children of Ilúvatar.",
+      "partOfSpeech": "proper noun"
+    },
+    "Eldar": {
+      "definition": "Those Elves who accepted the summons of the Valar and began the Great Journey westward.",
+      "partOfSpeech": "proper noun"
+    },
+    "Atani": {
+      "definition": "The Secondborn; Men, as named by the Elves.",
+      "partOfSpeech": "proper noun"
+    },
+    "fëa": {
+      "definition": "The spirit or soul of an incarnate being (Elf or Man), as distinct from the hröa (body).",
+      "partOfSpeech": "noun"
+    },
+    "hröa": {
+      "definition": "The body of an incarnate being, housing the fëa (spirit).",
+      "partOfSpeech": "noun"
+    }
+  }
+}

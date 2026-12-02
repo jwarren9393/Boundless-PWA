@@ -1,0 +1,94 @@
+import { Button, Notice } from '@/components/ui'
+import type { ImportResult } from './importer'
+import type { ImportState } from './useImporter'
+
+const STATUS_LABEL: Record<ImportResult['status'], string> = {
+  added: 'Added',
+  reattached: 'Re-attached to saved progress',
+  exists: 'Already in library',
+  unsupported: 'Not supported',
+  error: 'Could not be read',
+}
+
+/** Progress bar while importing; a short summary afterwards (with the problems listed). */
+export default function ImportPanel({
+  state,
+  onCancel,
+  onDismiss,
+}: {
+  state: ImportState
+  onCancel(): void
+  onDismiss(): void
+}) {
+  if (state.message) {
+    return (
+      <Notice tone="info">
+        <div className="flex items-start justify-between gap-3">
+          <span>{state.message}</span>
+          <Button onClick={onDismiss}>OK</Button>
+        </div>
+      </Notice>
+    )
+  }
+
+  if (state.running && state.progress) {
+    const { done, total, current, counts } = state.progress
+    const percent = total === 0 ? 0 : Math.round((done / total) * 100)
+    return (
+      <div className="space-y-2 rounded-xl border border-border bg-surface p-3" role="status" aria-live="polite" data-testid="import-progress">
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <span className="font-medium">
+            Importing {Math.min(done + 1, total)} of {total}…
+          </span>
+          <Button onClick={onCancel}>Cancel</Button>
+        </div>
+        <div
+          className="h-2 overflow-hidden rounded-full bg-panel"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          aria-label="Import progress"
+        >
+          <div className="h-full bg-accent transition-[width]" style={{ width: `${percent}%` }} />
+        </div>
+        {current && <div className="truncate text-xs text-muted">{current}</div>}
+        <div className="text-xs text-muted">
+          {counts.added} added · {counts.exists + counts.reattached} already there · {counts.error + counts.unsupported} problems
+        </div>
+      </div>
+    )
+  }
+
+  if (state.summary) {
+    const { counts, results, cancelled } = state.summary
+    const problems = results.filter((r) => r.status === 'error' || r.status === 'unsupported')
+    return (
+      <div className="space-y-2 rounded-xl border border-border bg-surface p-3" role="status" aria-live="polite" data-testid="import-summary">
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-sm">
+            <strong>{cancelled ? 'Import cancelled. ' : 'Import finished. '}</strong>
+            {counts.added} added
+            {counts.reattached > 0 && `, ${counts.reattached} re-attached to your saved progress`}
+            {counts.exists > 0 && `, ${counts.exists} already in your library`}
+            {state.skipped > 0 && `, ${state.skipped} non-book ${state.skipped === 1 ? 'file' : 'files'} ignored`}
+            {problems.length > 0 && `, ${problems.length} could not be added`}.
+          </p>
+          <Button onClick={onDismiss}>Dismiss</Button>
+        </div>
+        {problems.length > 0 && (
+          <ul className="space-y-1 text-xs">
+            {problems.map((r, i) => (
+              <li key={i} className="text-danger">
+                <strong>{r.relativePath ?? r.fileName}</strong>: {STATUS_LABEL[r.status]}
+                {r.message ? ` — ${r.message}` : ''}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    )
+  }
+
+  return null
+}
