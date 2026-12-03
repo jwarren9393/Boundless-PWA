@@ -24,7 +24,7 @@
 | Stack | React 19 + TypeScript + Vite + Tailwind CSS v4 + `vite-plugin-pwa` + Dexie (IndexedDB) + Vitest |
 | Same stack pattern as | Anima PWA (`../Anima/web_pwa`) |
 | Platforms | Any modern browser; installable to desktop / Android home screen |
-| Version | `0.3.0` (Phase 3 done) |
+| Version | `0.4.0` (Phase 4 done) |
 | GitHub | `https://github.com/jwarren9393/Boundless-PWA` (**private**) |
 | Hosting plan | Cloudflare Pages (static) — optional Worker + R2 later for sync |
 
@@ -58,11 +58,11 @@ Header hygiene: bump **Last updated** (and test count) on documents you touch.
 
 ## Current status
 
-**Phase:** Phase 3 complete — **waiting for owner review before Phase 4**
-**Last updated:** 2026-12-02
-**Tests:** 292 passing (`npm test`) · `npm run build` and `npm run lint` clean
+**Phase:** Phase 4 complete — **waiting for owner review before Phase 5**
+**Last updated:** 2026-12-03
+**Tests:** 367 passing (`npm test`) · `npm run build` and `npm run lint` clean
 
-**Last agent action:** Built Phase 3. Library: batch import (multi-file, whole folder via File System Access API with a `webkitdirectory` fallback, drag-and-drop of files/folders), metadata from EPUB/Calibre → `Author/Series/Title` folders → file names, EPUB/PDF cover thumbnails, progress + cancel; Grid / Compact / List / Author → Series bookshelf views, Currently reading shelf, search, sort, collection chips + tag editor, edit details, mark unread, delete. Dictionary: schema v2, bundled series glossaries (auto-seeded in the background, opt-out on removal, custom import), installable English dictionary pack (NDJSON, streamed install; `scripts/convert-dictionary.mjs` makes one from the Flutter SQLite database), reader look-up sheet (selection chip / `D` key / toolbar button, nested taps with back-stack, typed look-up, glossaries first). Checked by hand in Chrome with the real 940,825-word dictionary and the four bundled glossaries.
+**Last agent action:** Built Phase 4 (cloud sync, dormant until configured). A copy-paste Cloudflare Worker (`worker/sync-worker.js`) sits in front of one R2 object and checks a bearer token; the browser only knows the Worker address + token. The app side (`src/sync/`) downloads the cloud copy, decrypts it (optional passphrase, AES-256-GCM), merges it into the local library in **one Dexie transaction** with the existing `mergeSnapshots` rules, and uploads only if the merged result differs — using `If-Match`/`If-None-Match` ETag preconditions so two devices cannot overwrite each other (412 → re-download, re-merge, retry). Settings → Cloud sync has Worker address / token / passphrase / on-off / Test connection / Sync now / status. Auto-sync runs on launch, when the app becomes visible, when the connection returns, and after leaving the reader — and does nothing at all unless enabled and configured. Verified by hand in Chrome with two origins (`localhost:5174` and the LAN address = two "devices") against `scripts/dev-sync-server.mjs`, which runs the real Worker script on a fake in-memory bucket. **Not tested against real Cloudflare** (no account/bucket yet) — the setup guide is `docs/cloudflare-sync-setup.md`.
 
 ### What works today
 
@@ -71,14 +71,24 @@ Header hygiene: bump **Last updated** (and test count) on documents you touch.
 - **Library:** Add books / Add folder / drag-and-drop (id = SHA-256 of the file; duplicates skipped; a restored-from-backup book gets its file, cover, progress and bookmarks re-attached); import progress bar with cancel and a per-file summary; four views (Grid, Compact, List, Shelves = Author → Series with `#N` badges); Currently reading shelf; search (title/author/series); sort (recent / title / author / progress — the chosen view and sort are remembered in settings); collection chips; per-book ⋯ menu (open, edit details, collections, mark unread, delete)
 - **Dictionary & glossaries** (Settings → Dictionary & glossaries): four built-in series glossaries (Tolkien, A Song of Ice and Fire, Cosmere, Wheel of Time), on/off switch, remove (remembered, so not re-added), restore, import your own `.json`/`.json.gz`; install / replace / remove an English dictionary pack
 - **Reader look-up:** select text → floating "Look up" chip, or `D`, or the book button in the top bar; fixed-height sheet, series glossaries above the English entry, tap a word in a definition to look it up (← back-stack), type a word
-- Settings: theme, reading defaults, storage usage + "protect my library", dormant Cloud-sync card
+- **Cloud sync (Settings → Cloud sync):** optional, off by default. Worker address + token (+ optional passphrase) → Test connection → Turn on → Sync now; merges "newest change wins" (books, progress, bookmarks, tags, deletions, settings); book files/covers are never uploaded; credentials live only in `kv['sync-config']`
+- Settings: theme, reading defaults, storage usage + "protect my library"
 - **Backup & restore:** export JSON; import with validation, preview of changes, **Merge** or **Replace** (glossaries/dictionary are never part of a backup)
 - **Reader** (`/read/:id`, fullscreen): EPUB / TXT / PDF; tap zones, swipe, wheel, keyboard; position = chapter + character offset (PDF: page); progress slider; bookmarks; search; contents / TOC sheet; Appearance sheet
 - Dev builds only: Settings → Developer → "Add demo books"
 
 ### Not built yet (by design)
 
-Sync (Phase 4), install/offline verification and polish (Phase 5). See roadmap.
+Install/offline verification and polish (Phase 5). See roadmap.
+
+### Known snags (Phase 4)
+
+- **Sync has not been run against real Cloudflare yet.** The Worker is tested in-process (18 tests, fake R2 bucket with the same conditional-write semantics) and by hand through `scripts/dev-sync-server.mjs`. R2 ETag/`onlyIf` behaviour on the real service is per Cloudflare's docs but unverified until the owner creates the bucket — expect to check the first real sync (Settings → Test connection, then Sync now).
+- Sync moves **details only**. A new device shows the books as "file missing" until the owner imports the same files (progress is then re-attached automatically).
+- Whole-row last-writer-wins: if two devices read the same book offline, the later *reading-position save* wins as a whole (bookmarks added on the other device in that window are lost for that book). Accepted; same as the backup merge rule.
+- Tombstones are never pruned (tiny; fine for a personal library).
+- Auto-sync cannot run while the app is closed (a PWA cannot). It runs at launch/foreground/online/after closing a book.
+- The passphrase and token are stored unencrypted in this browser's IndexedDB (like any web app's local data); they are excluded from backups and never uploaded.
 
 ### Known snags (Phase 3)
 
@@ -118,13 +128,14 @@ Pause after each phase and summarize before moving on.
 - [x] Offline dictionary lookup (select word → Look up; nested lookups; installable data pack stored in IndexedDB)
 - [x] Series glossaries — bundled packs (Tolkien, ASOIAF, Cosmere, Wheel of Time) from the Flutter repo's `.json.gz` files, decoded in-browser (`DecompressionStream('gzip')`), plus custom JSON import; glossaries checked before the English dictionary
 
-### Phase 4 — Cloudflare R2 sync (built, dormant)
+### Phase 4 — Cloudflare R2 sync (built, dormant) — **DONE (2026-12-03)**
 
-- [ ] Sync adapter that talks to an owner-deployed Worker/Pages Function in front of R2 (browser never holds R2 keys)
-- [ ] Settings UI: Worker URL, token, optional passphrase (client-side encryption), enable toggle, "Sync now", status/last-synced
-- [ ] Reuses `LibrarySnapshot` + `mergeSnapshots` from Phase 1 (same rules as backup merge)
-- [ ] Disabled by default; nothing runs or is uploaded until configured and enabled
-- [ ] Ship a copy-paste Worker script + setup notes in the docs for when the owner creates the bucket
+- [x] Sync adapter that talks to an owner-deployed Worker in front of R2 (browser never holds R2 keys) — `worker/sync-worker.js`, `src/sync/httpTransport.ts`
+- [x] Settings UI: Worker URL, token, optional passphrase (client-side encryption), enable toggle, "Test connection", "Sync now", status/last-synced
+- [x] Reuses `LibrarySnapshot` + `mergeSnapshots` from Phase 1 (same rules as backup merge)
+- [x] Disabled by default; nothing runs or is uploaded until configured and enabled (`syncNow` returns `dormant` without touching the network — tested)
+- [x] Copy-paste Worker script + setup notes (`docs/cloudflare-sync-setup.md`, `worker/wrangler.toml.example`)
+- [ ] First run against a real Cloudflare account (owner action; see snags)
 
 ### Phase 5 — PWA installability, offline check, polish, testing
 
@@ -169,6 +180,14 @@ Pause after each phase and summarize before moving on.
 | 2026-12-02 | Look-up order: candidates = whole phrase → without possessive → first word (→ without possessive); **glossary hits (enabled packs) are shown above the English entry**; dictionary redirects (`pointsTo`) are followed up to 2 levels | Same behaviour as Flutter; "ran" → "run" |
 | 2026-12-02 | Tap-a-word inside a definition uses the browser caret APIs (`caretPositionFromPoint` / `caretRangeFromPoint`) plus a "pointer really on the word" check | One text node per definition instead of thousands of buttons; clicking blank space after a line doesn't look up the last word |
 | 2026-12-02 | The reader's "Look up" chip is `position: fixed` and only appears for selections inside the page (≤ 80 chars) | Never changes the page layout (same rule as the menu bars) |
+| 2026-12-03 | Sync = **one object in R2** holding the whole `LibrarySnapshot` (as a normal backup file, or an encrypted envelope), fronted by a Worker with a **bearer token**; endpoints `/ping`, `GET/PUT /library` | Simplest thing that works for one owner; browser never sees R2 keys; unencrypted object is a valid backup you can restore by hand |
+| 2026-12-03 | **Optimistic concurrency with ETags**: `PUT` must send `If-Match: <etag>` (or `If-None-Match: *` for the first upload); the Worker uses R2 `onlyIf`; 412 → app re-downloads, re-merges, retries (max 4 rounds) | Two devices can never silently overwrite each other; no server-side merge logic |
+| 2026-12-03 | Sync round = **pull → merge into local in ONE Dexie transaction (`mergeIntoLocal`) → push only if merged ≠ remote** | A page turn or bookmark made during a sync can't be clobbered by a stale snapshot; no pointless uploads; empty libraries never create an empty cloud file |
+| 2026-12-03 | Optional passphrase → **AES-256-GCM, key = PBKDF2-SHA-256 (250k iterations, random salt + iv per upload)**; iteration count read from the file but bounded 1k–5M | Web Crypto only (no dependency); GCM detects tampering; bounds stop a hostile file hanging the browser |
+| 2026-12-03 | `sync-config` is written through `repo.ts` with **patch-style transactions** (`saveSyncConfig`) | A running sync updating "last synced" can't overwrite a token being saved |
+| 2026-12-03 | Worker URL must be **https** (http only for localhost); stored URL is normalised (scheme added, trailing slash removed) | The token travels with every request |
+| 2026-12-03 | Auto-sync triggers: launch, tab becomes visible (≥ 2 min apart), `online`, leaving a reader route (15 s grace + 1.5 s delay); all go through `syncNow`, which is single-flight (+ `navigator.locks` across tabs) and returns `dormant` unless enabled + configured | Keeps devices in step without a background process a PWA doesn't have; dormant means zero network |
+| 2026-12-03 | The Worker is **plain JS** (`worker/sync-worker.js`, no build) with hand-written `.d.ts` so tests can import it; `worker/fake-r2.js` is a test/dev-only in-memory bucket. Tests run the real Worker in-process via an injected `fetch` | Owner can paste the file straight into the Cloudflare dashboard; the code that ships is the code that is tested |
 
 ---
 
@@ -177,10 +196,12 @@ Pause after each phase and summarize before moving on.
 ```bash
 npm install
 npm run dev        # http://localhost:5174
-npm test           # vitest (292 tests)
+npm test           # vitest (367 tests)
 npm run build      # tsc -b && vite build  (also generates the service worker)
 npm run preview    # serve the built app at http://localhost:4174 (use this to check install/offline)
 npm run lint       # oxlint
+# try cloud sync on this PC without Cloudflare (real Worker script + fake bucket; token "dev-token"):
+node scripts/dev-sync-server.mjs   # http://localhost:8787 — then `npm run dev -- --host` and open localhost:5174 AND http://<LAN-IP>:5174 as two "devices"
 # make an installable dictionary pack from the Flutter database (Node 22+):
 node scripts/convert-dictionary.mjs "..\Boundless\assets\dictionary\boundless-dictionary.db.gz" dictionary.ndjson.gz
 ```
@@ -200,7 +221,7 @@ node scripts/convert-dictionary.mjs "..\Boundless\assets\dictionary\boundless-di
 
 ## Conventions
 
-- Feature folders under `src/` (`db`, `models`, `library`, `backup`, `reader`, `dictionary`, `screens`, `components`, `hooks`); add `src/sync` when Phase 4 lands
+- Feature folders under `src/` (`db`, `models`, `library`, `backup`, `reader`, `dictionary`, `sync`, `screens`, `components`, `hooks`). `worker/` (outside `src/`) holds the deployable Cloudflare Worker — keep it dependency-free plain JS
 - React hooks/helpers live in their own `.ts` files (`useCoverUrl.ts`, `useImporter.ts`, `useReaderSelection.ts`) so component files only export components (keeps lint clean)
 - Never use `browser_snapshot`-style full page dumps when checking the library by hand in a browser: with many books they are huge. Query the DOM with `Runtime.evaluate` instead
 - Manual browser checks that need big files: copy them temporarily into `public/` and **delete them afterwards** (never commit them)
@@ -230,4 +251,5 @@ node scripts/convert-dictionary.mjs "..\Boundless\assets\dictionary\boundless-di
 | [`AGENTS.md`](AGENTS.md) | This file |
 | [`PROJECT_REFERENCE.md`](PROJECT_REFERENCE.md) | Technical encyclopedia + Flutter feature carry-over matrix |
 | [`README.md`](README.md) | User-facing overview |
+| [`docs/cloudflare-sync-setup.md`](docs/cloudflare-sync-setup.md) | Beginner step-by-step: R2 bucket + Worker + app settings (+ troubleshooting) |
 | [`docs/flutter-reference/`](docs/flutter-reference/) | Read-only copy of the Flutter app's docs (feature/domain reference) |

@@ -6,6 +6,7 @@ import {
   type ReadingState,
 } from '@/models/book'
 import { DEFAULT_SETTINGS, normalizeSettings, type AppSettings } from '@/models/settings'
+import { normalizeSyncConfig, type SyncConfig } from '@/sync/config'
 import type { BoundlessDatabase } from './boundlessDb'
 import { KV_KEYS } from './schema'
 
@@ -256,6 +257,35 @@ export async function saveSettings(
   const value = normalizeSettings(settings)
   await database.kv.put({ key: KV_KEYS.appSettings, value, updatedAt: now })
   return value
+}
+
+// ---------- cloud sync config (secret, local-only) ----------
+
+export async function loadSyncConfig(database: BoundlessDatabase): Promise<SyncConfig> {
+  const row = await database.kv.get(KV_KEYS.syncConfig)
+  return normalizeSyncConfig(row?.value)
+}
+
+/**
+ * Changes some fields of the sync config in one transaction (so "last synced" updates from a
+ * running sync can never overwrite a token the owner is saving at the same moment).
+ */
+export async function saveSyncConfig(
+  database: BoundlessDatabase,
+  patch: Partial<SyncConfig>,
+  now: number = Date.now(),
+): Promise<SyncConfig> {
+  return database.transaction('rw', database.kv, async () => {
+    const current = await loadSyncConfig(database)
+    const value = normalizeSyncConfig({ ...current, ...patch })
+    await database.kv.put({ key: KV_KEYS.syncConfig, value, updatedAt: now })
+    return value
+  })
+}
+
+/** Forgets the Worker address, token and passphrase (sync goes back to "not set up"). */
+export async function clearSyncConfig(database: BoundlessDatabase): Promise<void> {
+  await database.kv.delete(KV_KEYS.syncConfig)
 }
 
 /** Shallow-merge `patch` into the saved settings (reader defaults merge one level deeper). */

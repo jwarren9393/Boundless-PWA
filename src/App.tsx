@@ -9,10 +9,14 @@ import DictionarySettingsScreen from '@/screens/DictionarySettingsScreen'
 import LibraryScreen from '@/screens/LibraryScreen'
 import ReaderScreen from '@/screens/ReaderScreen'
 import SettingsScreen from '@/screens/SettingsScreen'
+import SyncSettingsScreen from '@/screens/SyncSettingsScreen'
+import { useAutoSync } from '@/sync/useAutoSync'
 
 export default function App() {
   const { settings } = useSettings()
   useTheme(settings.themeMode)
+  // Cloud sync (Phase 4): does nothing at all unless the owner has set it up and switched it on.
+  useAutoSync()
 
   // Install the built-in series glossaries in the background (once; skipped for packs already there or removed on purpose).
   useEffect(() => {
@@ -26,6 +30,7 @@ export default function App() {
         <Route path="settings" element={<SettingsScreen />} />
         <Route path="settings/backup" element={<BackupRestoreScreen />} />
         <Route path="settings/dictionary" element={<DictionarySettingsScreen />} />
+        <Route path="settings/sync" element={<SyncSettingsScreen />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
       {/* The reader lives OUTSIDE the shell (no nav bars) — fullscreen like the Flutter app. */}

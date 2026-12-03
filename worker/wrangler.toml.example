@@ -1,0 +1,17 @@
+# Optional: deploy the sync Worker from the command line instead of pasting it into the dashboard.
+# Copy this file to worker/wrangler.toml, then (after installing Wrangler yourself):
+#   npx wrangler secret put SYNC_TOKEN
+#   npx wrangler deploy
+# Never put the token in this file.
+
+name = "boundless-sync"
+main = "sync-worker.js"
+compatibility_date = "2026-01-01"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "boundless-sync"
+
+# [vars]
+# ALLOWED_ORIGIN = "https://boundless.pages.dev,http://localhost:5174"
+# OBJECT_KEY = "boundless-library.json"

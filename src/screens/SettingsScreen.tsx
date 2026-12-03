@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { APP_NAME, APP_VERSION } from '@/appInfo'
 import { Button, Card, SegmentedControl } from '@/components/ui'
 import { db } from '@/db/boundlessDb'
+import { loadSyncConfig } from '@/db/repo'
 import { addDemoBooks } from '@/dev/demoData'
 import { useSettings } from '@/hooks/useSettings'
 import {
@@ -26,6 +28,7 @@ const READER_THEME_OPTIONS: { value: ReaderTheme; label: string }[] = [
 
 export default function SettingsScreen() {
   const { settings, update } = useSettings()
+  const syncConfig = useLiveQuery(() => loadSyncConfig(db), [])
 
   return (
     <div className="space-y-6">
@@ -115,13 +118,17 @@ export default function SettingsScreen() {
       </Card>
 
       <Card title="Cloud sync (Cloudflare R2)">
-        <p className="text-sm text-muted">
-          Not set up. Optional sync through your own Cloudflare account arrives in Phase 4 — it stays switched off until
-          you configure it. Nothing is ever uploaded without that.
+        <p className="mb-3 text-sm text-muted">
+          {syncConfig?.enabled
+            ? `Sync is on${syncConfig.lastSyncedAt ? ` — last synced ${new Date(syncConfig.lastSyncedAt).toLocaleString()}` : ''}.`
+            : 'Off. Optional: keep progress, bookmarks and tags the same on all your devices through your own Cloudflare account. Nothing is uploaded until you set it up and turn it on.'}
         </p>
-        <div className="mt-3">
-          <Button disabled>Configure sync (coming in Phase 4)</Button>
-        </div>
+        <Link
+          to="/settings/sync"
+          className="inline-block rounded-lg border border-border bg-panel px-4 py-2 text-sm font-medium hover:opacity-80"
+        >
+          {syncConfig?.enabled ? 'Manage cloud sync' : 'Set up cloud sync'}
+        </Link>
       </Card>
 
       <StorageCard />

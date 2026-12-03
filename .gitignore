@@ -21,3 +21,7 @@ dev-dist
 .env
 .env.*
 !.env.example
+
+# Cloudflare Worker local secrets
+.dev.vars
+worker/.wrangler

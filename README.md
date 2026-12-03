@@ -2,15 +2,15 @@
 
 A private, **offline-first book reader that runs in your browser** and installs like an app. Import your own **EPUB, TXT and PDF** books, read them in a fast, distraction-free reader, and keep everything on your own device. No account, no tracking, no server.
 
-**Version:** 0.3.0 (Phase 3 of 5) · This is the web rewrite of the Flutter app **Boundless**.
+**Version:** 0.4.0 (Phase 4 of 5) · This is the web rewrite of the Flutter app **Boundless**.
 
-> **What works today:** the app shell, settings, **backup / restore**, the **reader**, the full **library** (import files or whole folders, covers, series shelves, search, collections) and **offline look-ups** (built-in series glossaries plus an installable English dictionary). Cloud sync is coming next (see [Roadmap](#roadmap)).
+> **What works today:** the app shell, settings, **backup / restore**, the **reader**, the full **library** (import files or whole folders, covers, series shelves, search, collections) and **offline look-ups** (built-in series glossaries plus an installable English dictionary). **Optional cloud sync** through your own Cloudflare account is built too, but stays off until you set it up (see [Cloud sync](#cloud-sync-optional)).
 
 ---
 
 ## Features
 
-### Available now (Phases 1–3)
+### Available now (Phases 1–4)
 
 | Feature | Details |
 |---------|---------|
@@ -27,6 +27,7 @@ A private, **offline-first book reader that runs in your browser** and installs 
 | **Contents & bookmarks** | Contents sheet (`T`), star button / `B` to bookmark the current page, list and jump to bookmarks |
 | **Search in book** | Search button or `/` / `Ctrl+F`: matches across the whole book with snippets; tap one to jump to it (highlighted) |
 | **Progress slider** | Drag the bottom slider to jump anywhere; chapter buttons skip ahead/back |
+| **Cloud sync (optional)** | Settings → Cloud sync. Keeps progress, bookmarks, tags, library details and settings the same on all your devices through **your own** Cloudflare R2 bucket. **Off until you set it up** — nothing is uploaded before that. Optional passphrase encrypts everything on your device first. Book files are not synced. Setup guide: [`docs/cloudflare-sync-setup.md`](docs/cloudflare-sync-setup.md) |
 | **Installable PWA** | Works offline once loaded; can be installed to your desktop or phone home screen |
 | **Light / dark / system theme** | Switch in Settings → Appearance; no flash when the app opens |
 | **Reading defaults** | Set default font size (12–32), line height (1.2–2.4), font, margins and reader theme (light / sepia / dark) — also changeable inside the reader |
@@ -40,7 +41,6 @@ A private, **offline-first book reader that runs in your browser** and installs 
 
 | Phase | What you will get |
 |-------|-------------------|
-| **4 — Cloud sync (optional)** | Sync between devices through **your own** Cloudflare R2 bucket. Built now, **switched off** until you set it up |
 | **5 — Polish** | Install/offline checks, update prompts, keyboard shortcuts, testing |
 
 ### Known limits of the reader
@@ -54,7 +54,7 @@ A private, **offline-first book reader that runs in your browser** and installs 
 
 - Comics (CBZ) or online manga — imported books only
 - Google sign-in or Drive sync
-- Anything that sends your data to a server you didn't set up yourself
+- Anything that sends your data to a server you didn't set up yourself (cloud sync only ever talks to *your* Cloudflare Worker, and only after you switch it on)
 
 ---
 
@@ -62,6 +62,7 @@ A private, **offline-first book reader that runs in your browser** and installs 
 
 - Everything lives in your browser's **IndexedDB** on this device.
 - **No telemetry**, no analytics, no accounts.
+- **Cloud sync is optional and off by default.** If you turn it on, the app talks only to the Worker you deployed, using a token you chose. The token and passphrase are kept only in this browser (never in backups). With a passphrase, what reaches the cloud is encrypted.
 - **Backups contain details only** — titles, progress, bookmarks, tags, settings. Glossaries and the dictionary are not part of a backup (they are re-installable). They do **not** contain the book files themselves, and never contain sync passwords/tokens. After restoring on a new device, import the same book files again and your progress re-attaches automatically.
 - Clearing site data in your browser deletes the library — export a backup first, and use *Protect my library* in Settings.
 
@@ -79,7 +80,7 @@ npm run dev        # open http://localhost:5174
 | Command | What it does |
 |---------|--------------|
 | `npm run dev` | Dev server with live reload |
-| `npm test` | Run the 292 automated tests |
+| `npm test` | Run the 367 automated tests |
 | `npm run build` | Type-check and build the production app (also creates the offline service worker) |
 | `npm run preview` | Serve the production build at http://localhost:4174 — use this to try **install** and **offline** |
 | `npm run lint` | Code lint |
@@ -99,6 +100,17 @@ You can also make your own pack: a text file with one JSON object per line (firs
 ### Glossary credits
 
 Series glossaries are adapted from Fictionaries StarDict packs (GFDL 1.3), themselves derived from fan wiki content (Tolkien Gateway, A Wiki of Ice and Fire, Coppermind, Encyclopaedia WoT, etc.). Not affiliated with those wikis or the original authors.
+
+### Cloud sync (optional)
+
+Sync is **off** until you do three things: create a free R2 bucket + paste the small Worker script (`worker/sync-worker.js`) into your Cloudflare account, enter its address and your secret token in **Settings → Cloud sync**, and tick **Turn sync on**. The step-by-step guide is [`docs/cloudflare-sync-setup.md`](docs/cloudflare-sync-setup.md).
+
+- **What syncs:** library details, reading position, bookmarks, tags, deletions and settings — merged "newest change wins", the same rules as importing a backup. **Not** the book files: on a new device add the same files and your progress attaches.
+- **When it runs:** when the app opens, when you come back to it, when the connection returns, and shortly after you close a book — or press **Sync now**.
+- **Passphrase (optional):** encrypts your library on the device before upload. Use the same one on every device; if you forget it the cloud copy can't be recovered.
+- **Try it on your own computer first:** `node scripts/dev-sync-server.mjs`, then use `http://localhost:8787` and token `dev-token` in two browser addresses (for example `localhost:5174` and your `http://<computer-ip>:5174`).
+- Sync is not a backup — keep exporting backups too.
+
 ### Trying backup & restore
 
 1. Settings → Developer → **Add demo books** (dev builds).
@@ -128,7 +140,7 @@ The original Flutter app's docs are kept, read-only, in [`docs/flutter-reference
 1. ✅ **Phase 1** — PWA shell, Dexie database, JSON export/import
 2. ✅ **Phase 2** — Reader engine (smooth pagination, typography/themes, immersive overlay, bookmarks, search)
 3. ✅ **Phase 3** — Library management, offline dictionary, series glossaries
-4. ⬜ **Phase 4** — Cloudflare R2 sync (built, dormant until configured)
+4. ✅ **Phase 4** — Cloudflare R2 sync (built, dormant until configured; not yet run against a real Cloudflare account)
 5. ⬜ **Phase 5** — Installability / offline verification, polish, testing
 
 ---

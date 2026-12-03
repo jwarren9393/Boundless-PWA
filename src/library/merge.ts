@@ -99,6 +99,21 @@ export function summarizeChange(before: LibrarySnapshot, after: LibrarySnapshot)
   return { booksAdded, booksUpdated, booksRemoved, progressChanged, settingsChanged }
 }
 
+/**
+ * True when two snapshots hold exactly the same information (order of books, keys inside records
+ * and so on do not matter). Sync uses it to skip downloads/uploads that would change nothing.
+ */
+export function snapshotsEqual(a: LibrarySnapshot, b: LibrarySnapshot): boolean {
+  const canon = (s: LibrarySnapshot) =>
+    stableStringify({
+      books: [...s.books].sort((x, y) => (x.id < y.id ? -1 : 1)),
+      readingState: [...s.readingState].sort((x, y) => (x.bookId < y.bookId ? -1 : 1)),
+      tombstones: [...s.tombstones].sort((x, y) => (x.bookId < y.bookId ? -1 : 1)),
+      settings: s.settings,
+    })
+  return canon(a) === canon(b)
+}
+
 /** JSON.stringify with sorted keys, so equal objects compare equal regardless of key order. */
 function stableStringify(value: unknown): string {
   return JSON.stringify(value, (_key, v: unknown) => {

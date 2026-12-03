@@ -4,7 +4,7 @@
 >
 > **Status and roadmap:** [`AGENTS.md`](AGENTS.md) · **User guide:** [`README.md`](README.md)
 >
-> **Last updated:** 2026-12-02 · **Version:** `0.3.0` (Phase 3) · **Tests:** 292
+> **Last updated:** 2026-12-03 · **Version:** `0.4.0` (Phase 4) · **Tests:** 367
 
 ---
 
@@ -17,7 +17,7 @@
 | Stack | React 19, TypeScript 7, Vite 8, Tailwind CSS 4 (`@tailwindcss/vite`), `vite-plugin-pwa` 2, Dexie 4 (+ `dexie-react-hooks`), React Router 7, `jszip` (EPUB), `pdfjs-dist` (PDF, lazy), Vitest 5, `fake-indexeddb` + `happy-dom` + Testing Library (tests), oxlint |
 | Source of behaviour | The Flutter app docs in [`docs/flutter-reference/`](docs/flutter-reference/) (read-only) |
 | Persistence | IndexedDB via Dexie (database `boundless_pwa`). No server. |
-| Sync | JSON backup (done) · Cloudflare R2 via owner-deployed Worker (Phase 4, dormant) |
+| Sync | JSON backup · Cloudflare R2 via an owner-deployed Worker (Phase 4, built; dormant until configured) |
 | Dev / preview ports | 5174 / 4174 |
 
 ---
@@ -35,7 +35,7 @@ Source: `docs/flutter-reference/{AGENTS,PROJECT_REFERENCE,README}.md`.
 | Library browse (cards, progress, tags, series) | `LibraryScreen` | 1 (basic) / 3 (full) | ✅ done |
 | Local persistence (Hive `books_box`, `settings_box`) | Dexie tables | 1 | ✅ done |
 | Metadata export / backup (was Flutter "next" item #3) | JSON export/import, merge/replace | 1 | ✅ done |
-| Cloud sync (Google Drive AppData) | **Replaced** by Cloudflare R2 adapter | 4 | ⬜ |
+| Cloud sync (Google Drive AppData) | **Replaced** by Cloudflare R2 adapter (Worker + token, optional client-side encryption) | 4 | ✅ built (not yet run against real Cloudflare) |
 | Paginated TXT/EPUB reader, PDF, immersive fullscreen reader, chapter nav | New reader engine | 2 | ✅ done |
 | EPUB parsing: spine order, TOC titles, entity decode, image inlining, CSS stripped | Port of parsing rules (`html_content_utils`, `book_parser_service`) | 2 | ✅ done (plain text + images) |
 | Typography + reader themes | Same ranges; add font family + margins | 2 | ✅ done |
@@ -83,7 +83,8 @@ index.html ─ main.tsx ─ BrowserRouter ─ App
                                              │    ├─ /                 LibraryScreen
                                              │    ├─ /settings         SettingsScreen
                                              │    ├─ /settings/backup  BackupRestoreScreen
-                                             │    └─ /settings/dictionary  DictionarySettingsScreen
+                                             │    ├─ /settings/dictionary  DictionarySettingsScreen
+                                             │    └─ /settings/sync        SyncSettingsScreen
                                              └─ /read/:bookId          ReaderScreen (fullscreen, outside shell)
                                                   ├─ TextReader   (EPUB / TXT, lazy chunk)
                                                   └─ PdfReader    (PDF, lazy chunk; pdf.js loads on demand)
@@ -100,7 +101,7 @@ Import:  file ──parseBackup (validate + sanitize)──▶ BackupFile
               ──restoreBackup(mode)──▶ merge or replace ──applySnapshot──▶ Dexie
 ```
 
-`mergeSnapshots` and `applySnapshot` are the same pieces Phase 4's R2 sync will use.
+`mergeSnapshots` and `applySnapshot` are the same pieces the R2 sync (Phase 4, below) uses.
 
 ### Reader engine (Phase 2)
 
@@ -156,6 +157,29 @@ Reader    ─▶ selection chip / D / toolbar ─▶ DictionarySheet ─▶ look
 - **Look-up (`lookup.ts`):** `lookupCandidates` = phrase → non-possessive → first word → its non-possessive. The first candidate any enabled glossary knows wins (multiple packs are listed A→Z); the dictionary is then searched with the same candidates and redirects (`pointsTo`, max 2 hops, reported as `resolvedFrom`). Result `primary` is `glossary`, `dictionary` or `none`.
 - **Reader UI:** `useReaderSelection` watches the selection (debounced, only inside `.reader-cols`, ≤ 80 chars) → fixed "Look up" chip. `DictionarySheet` is the existing fixed-height `Sheet`; definition text carries `data-lookup`, and a click resolves the word via `wordFromPoint` (caret APIs) or the current selection → pushes onto a back-stack (`← previous word`).
 
+### Cloud sync (Phase 4)
+
+```
+                        ┌──────────────── this device ────────────────┐            ┌──── your Cloudflare ────┐
+syncNow (single-flight, │ runSync                                      │            │                         │
+ navigator.locks,       │  1 transport.pull() ───── GET /library ──────┼──token────▶│ Worker ─▶ R2 object     │
+ dormant unless on)     │  2 decodeRemote (decrypt + parseBackup)      │◀─ETag+body─┤  (boundless-library.json)│
+                        │  3 mergeIntoLocal: ONE Dexie transaction     │            │                         │
+                        │      read local → mergeSnapshots → apply     │            │                         │
+                        │  4 if merged ≠ remote: encodeRemote          │            │                         │
+                        │      transport.push(If-Match: etag) ── PUT ──┼───────────▶│ onlyIf etagMatches      │
+                        │  412 → back to 1 (max 4 rounds)              │◀── 200/412 ┤                         │
+                        └──────────────────────────────────────────────┘            └─────────────────────────┘
+```
+
+- **Worker (`worker/sync-worker.js`, plain JS, paste into the Cloudflare dashboard):** `GET /ping` (`{ok, hasLibrary, size}`), `GET /library` (file + `ETag`; 404 `{empty:true}` if nothing yet), `PUT /library` (needs `If-Match` or `If-None-Match: *` else 428; JSON only; ≤ 25 MB; R2 `onlyIf` → 412 on conflict). Every request needs `Authorization: Bearer <SYNC_TOKEN>` (compared as SHA-256 digests in constant time); CORS from `ALLOWED_ORIGIN` (default `*`; preflight needs no token); `ETag` is exposed to the browser. Bindings/vars: `BUCKET` (R2), `SYNC_TOKEN` (secret), optional `ALLOWED_ORIGIN`, `OBJECT_KEY`.
+- **What is stored:** one object. No passphrase → an ordinary `boundless-pwa-backup` JSON file (restorable by hand). With a passphrase → envelope `{format:'boundless-pwa-sync-encrypted', version:1, kdf:'PBKDF2-SHA256', iterations, salt, iv, ciphertext}` (AES-256-GCM over the backup JSON; fresh salt+iv per upload; iterations validated 1k–5M on read).
+- **Merge/upload decision:** `mergeIntoLocal` reads local, merges with the cloud snapshot using `mergeSnapshots` (newest `updatedAt` per book / reading-state row / settings; tombstones win unless the book was edited after deletion), writes only if something changed, all in one transaction over `books, readingState, tombstones, kv, bookFiles, covers` (so a deletion also removes that book''s file/cover). Upload happens only if the merged snapshot differs from what was downloaded (`snapshotsEqual`); a brand-new empty device never creates an empty cloud object.
+- **Errors (`SyncError.code`):** `network`, `auth`, `not-found`, `server`, `too-large`, `bad-remote`, `needs-passphrase`, `wrong-passphrase`, `conflict`. Messages are written for the owner. Failures never modify the local library or the cloud object. `syncNow` records `lastSyncedAt / lastError / lastSummary` in the config row and never throws.
+- **Config (`kv[''sync-config'']`, via `loadSyncConfig` / `saveSyncConfig` (patch, one transaction) / `clearSyncConfig`):** `{enabled, workerUrl, token, passphrase, lastSyncedAt, lastError, lastSummary}`. `isSyncReady` = enabled + token + valid URL (https, or http on localhost). Never in snapshots/backups (tested) and never uploaded (tested).
+- **Triggers (`useAutoSync`, mounted in `App`):** launch; tab visible again (≥ 2 min since last); `online`; leaving `/read/…` (15 s minimum gap, 1.5 s delay so the reader can save). Manual: Settings → Cloud sync → Sync now. All no-ops while dormant.
+- **UI (`SyncSettingsScreen`):** address / token / passphrase fields (masked, "show" toggle), "Turn sync on", Save (validates address, requires address+token to enable), Test connection (`/ping`: says whether the cloud is empty), Forget settings (two-step; cloud untouched), Status card (last synced, what changed, last error, Sync now).
+- **Try it locally:** `node scripts/dev-sync-server.mjs` runs the real Worker over `worker/fake-r2.js` (in-memory) on `http://localhost:8787`, token `dev-token`. Owner setup guide: [`docs/cloudflare-sync-setup.md`](docs/cloudflare-sync-setup.md).
 ---
 
 ## 4. Data model
@@ -230,7 +254,7 @@ AppSettings  { themeMode: system|light|dark, libraryViewMode, librarySortMode,
 
 ---
 
-## 5. File tree (through Phase 3)
+## 5. File tree (through Phase 4)
 
 ```
 Boundless-PWA/
@@ -240,6 +264,12 @@ Boundless-PWA/
 ├── vite.config.ts                 # React, Tailwind, PWA manifest/workbox, Vitest config
 ├── tsconfig*.json  .oxlintrc.json  package.json
 ├── scripts/convert-dictionary.mjs # Flutter dictionary SQLite → installable .ndjson.gz pack (Node 22+)
+├── scripts/dev-sync-server.mjs    # real Worker + fake in-memory R2 on http://localhost:8787 (dev only)
+├── worker/                        # the deployable Cloudflare Worker (plain JS, no build)
+│   ├── sync-worker.js (+ .d.ts)   #   paste-into-dashboard sync Worker
+│   ├── fake-r2.js (+ .d.ts)       #   in-memory bucket for tests / dev server (NOT deployed)
+│   └── wrangler.toml.example      #   optional CLI deploy config
+├── docs/cloudflare-sync-setup.md  # beginner setup guide for the owner
 ├── public/
 │   ├── favicon.png
 │   ├── icons/ boundless-icon.png (512) · boundless-icon-192.png · boundless-maskable-512.png
@@ -261,12 +291,13 @@ Boundless-PWA/
     │              search · progress · contents · layoutDom · typography         # pure-ish logic
     │              TextReader · PdfReader · ReaderChrome · Sheet · ContentsSheet · SearchSheet · TypographySheet
     │              usePageGestures · useBookIndex                                # hooks
+    ├── sync/      config · errors · envelope · httpTransport · syncEngine · syncService · useAutoSync · describe   # Phase 4 cloud sync
     ├── backup/    backupFormat.ts · backup.ts · fileIo.ts  # parse/validate, build/restore, browser download
     ├── hooks/     useSettings.ts · useTheme.ts
     ├── components/ Layout.tsx · ui.tsx · Modal.tsx
-    ├── screens/   LibraryScreen · SettingsScreen · BackupRestoreScreen · DictionarySettingsScreen · ReaderScreen
+    ├── screens/   LibraryScreen · SettingsScreen · BackupRestoreScreen · DictionarySettingsScreen · SyncSettingsScreen · ReaderScreen
     ├── dev/       demoData.ts                      # dev-only sample books
-    └── test/      setup.ts (fake-indexeddb) · helpers.ts · epubFixture.ts (builds EPUBs in memory) · dom.ts (stubLayout)
+    └── test/      setup.ts (fake-indexeddb) · helpers.ts · syncHarness.ts (real Worker + fake bucket, in-process) · epubFixture.ts (builds EPUBs in memory) · dom.ts (stubLayout)
 ```
 
 ---
@@ -279,7 +310,7 @@ CSS variables in `src/index.css` (`:root[data-theme='light'|'dark']`) mapped to 
 
 `vite.config.ts` → `VitePWA`: `registerType: 'autoUpdate'`, manifest (standalone, `#17120a` theme colour, 192/512 + maskable icons), Workbox precache of built assets with `navigateFallback: '/index.html'`. Precache includes `.mjs` (the pdf.js worker) and allows files up to 3 MB, so PDFs work offline. It also precaches `glossaries/*.json.gz` (≈ 8 MB, the built-in series glossaries) so they can be installed offline. The dev service worker is **off**; test installability/offline with `npm run build && npm run preview` (Phase 5 will verify on real devices).
 
-## 8. Tests (292)
+## 8. Tests (367)
 
 | File | Covers |
 |------|--------|
@@ -289,6 +320,12 @@ CSS variables in `src/index.css` (`:root[data-theme='light'|'dark']`) mapped to 
 | `src/backup/backupFormat.test.ts` | Envelope rejection (bad JSON/format/version/newer version/no data), record repair/skip, unknown-field stripping, duplicate handling, orphan progress |
 | `src/backup/backup.test.ts` | Export envelope + file name; **no files/covers/secrets in export**; full round trip; idempotent restore; deletions survive merge; merge vs replace (files kept/removed); preview == actual; contradictory file; **glossaries/dictionary never in a backup and untouched by Replace**; library view/sort round-trip |
 
+| `src/sync/config.test.ts` (11) | Worker-address cleanup/validation (https rule, localhost exception), config normalisation, dormant by default, `isSyncReady`, status text |
+| `src/sync/envelope.test.ts` (9) | Plain vs encrypted cloud file, nothing readable when encrypted, fresh salt/iv, wrong/missing passphrase, tampering, bounded KDF settings, junk files, 3000-book library |
+| `src/sync/worker.test.ts` (18) | The real Worker: token checks (incl. near-miss tokens), unconfigured Worker, ping, empty 404, first upload, conflicts (412), `If-Match`, weak ETags, 428, bad/huge uploads, routes, `OBJECT_KEY`, CORS |
+| `src/sync/syncEngine.test.ts` (23) | Two devices through the real Worker: first upload, receiving books/progress (no files), newest-wins both ways, concurrent edits on different books, deletions (+file cleanup, no resurrection, re-add wins), settings, no redundant uploads, no empty cloud file, local-only data untouched, secrets never uploaded, encryption cases, mid-sync race recovery, giving up, auth/network/not-found/ETag/damaged-file errors, `mergeIntoLocal` |
+| `src/sync/syncService.test.ts` (7) | Config storage (partial saves, no clobbering), **dormant = no transport created**, success/failure bookkeeping, single-flight, passphrase use |
+| `src/screens/SyncSettingsScreen.test.tsx` (7) | Off by default, masked fields, address validation, enable guard, saving a full setup, status display, two-step forget |
 | `src/db/bookmarks.test.ts` (10) | Add/remove bookmarks, label trimming/cap, ordering, no race with position saves |
 | `src/library/importer.test.ts` (16) | Hashing, add / re-attach / duplicate / unsupported / error statuses, folder metadata, **cover stored + restored on re-attach**, batches (counts, progress, duplicates across folders, cancel) |
 | `src/library/metadata.test.ts` (19) | Supported formats, file-name patterns (`01 - Title - Author`, decimals, years), path metadata, resolve precedence, `Dune - Messiah` subtitle rule, `#N` formatting |
@@ -326,6 +363,7 @@ Dev: `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `vite-p
 | 2026-12-02 | Git initialised; private GitHub repo `jwarren9393/Boundless-PWA` created and Phase 1 pushed |
 | 2026-12-02 | **Phase 2:** reader engine — TXT/EPUB/PDF parsers, section-based CSS-column pagination, typography + light/sepia/dark reader themes, fixed overlay menu, bookmarks, in-book search, contents sheet, minimal "Add books" picker, font family + margin settings; 171 tests |
 | 2026-12-02 | **Phase 3:** `quickImport` → `importer` (batch, folder, drag-drop, metadata, covers, progress/cancel); Grid/Compact/List/Shelves views, Currently reading, search, sort, collections, edit details, mark unread, delete; Dexie schema v2; bundled series glossaries (auto-seeded, opt-out, custom import); installable English dictionary pack + `scripts/convert-dictionary.mjs`; reader look-up sheet (selection chip, `D`, nested taps, back-stack, typed look-up); 292 tests; version 0.3.0 |
+| 2026-12-03 | **Phase 4:** cloud sync — `worker/sync-worker.js` (R2 + bearer token + ETag preconditions + CORS), `src/sync/*` (config, AES-GCM envelope, HTTP transport, pull→merge→push engine, single-flight service, auto-sync triggers), Settings → Cloud sync screen, `docs/cloudflare-sync-setup.md`, `scripts/dev-sync-server.mjs`; 367 tests; version 0.4.0 |
 
 ### Attribution
 
