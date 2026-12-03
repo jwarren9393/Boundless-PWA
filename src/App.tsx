@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
+import { RouteBoundary } from '@/components/ErrorBoundary'
 import Layout from '@/components/Layout'
+import UpdateBanner from '@/pwa/UpdateBanner'
 import { startSeeding } from '@/dictionary/seeding'
 import { useSettings } from '@/hooks/useSettings'
 import { useTheme } from '@/hooks/useTheme'
@@ -24,6 +26,7 @@ export default function App() {
   }, [])
 
   return (
+    <>
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<LibraryScreen />} />
@@ -34,7 +37,16 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
       {/* The reader lives OUTSIDE the shell (no nav bars) — fullscreen like the Flutter app. */}
-      <Route path="read/:bookId" element={<ReaderScreen />} />
+      <Route
+        path="read/:bookId"
+        element={
+          <RouteBoundary scope="app">
+            <ReaderScreen />
+          </RouteBoundary>
+        }
+      />
     </Routes>
+    <UpdateBanner />
+    </>
   )
 }

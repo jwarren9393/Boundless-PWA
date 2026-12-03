@@ -4,7 +4,7 @@
 >
 > **Status and roadmap:** [`AGENTS.md`](AGENTS.md) · **User guide:** [`README.md`](README.md)
 >
-> **Last updated:** 2026-12-03 · **Version:** `0.4.0` (Phase 4) · **Tests:** 367
+> **Last updated:** 2026-12-03 · **Version:** `0.5.0` (Phase 5) · **Tests:** 455
 
 ---
 
@@ -182,6 +182,18 @@ syncNow (single-flight, │ runSync                                      │    
 - **Try it locally:** `node scripts/dev-sync-server.mjs` runs the real Worker over `worker/fake-r2.js` (in-memory) on `http://localhost:8787`, token `dev-token`. Owner setup guide: [`docs/cloudflare-sync-setup.md`](docs/cloudflare-sync-setup.md).
 ---
 
+### PWA, polish & accessibility (Phase 5)
+
+- **Service worker = "prompt" mode** (`registerType: 'prompt'`, `src/pwa/updates.ts`). A new version downloads in the background and *waits*; `UpdateBanner` says "A new version is ready" and **Restart now** calls `applyUpdate()` (skip-waiting + reload). Hidden on `/read/*`. `clientsClaim` + `cleanupOutdatedCaches` are on. Registration happens only in production builds, and checks for a newer version hourly and when the app returns to the foreground (≥ 10 min apart). The first install shows "ready to work offline".
+- **Install** (`src/pwa/install.ts`): `startInstallCapture()` runs in `main.tsx` *before* React renders (the browser fires `beforeinstallprompt` once, early); the event is kept until Settings → App → **Install** is pressed. `appinstalled` and `display-mode: standalone` mark "installed". When no prompt is available, `installHelp(userAgent)` explains where the browser keeps its Install command.
+- **Storage nudge** (`StorageNudge`): once there are books and `navigator.storage.persisted()` is false, a dismissible bar offers `persist()`. A refusal is explained; "Not now" is remembered in `localStorage['boundless-storage-nudge-dismissed']`.
+- **Error boundaries** (`components/ErrorBoundary.tsx`): `scope="app"` (whole page, wraps the router in `main.tsx` and the reader route) and `RouteBoundary` (inside `Layout`, so the nav keeps working; clears itself when the route changes). The fallback logs to the console only, offers *Try again* / *Back to library* / *Reload*, and adds a hint for a failed code-chunk download (typical after an update).
+- **Big libraries** (`library/useProgressiveCount.ts`, `shelves.leadingAuthors`): the library renders 96 items at a time; an `IntersectionObserver` sentinel (re-created after every page) plus a "Show more" button add the next page. The Shelves view pages by *whole authors* so "N books" counts stay true. Changing the search/tag/sort/view resets to page 1. Measured with 3,000 books: DOM nodes 46k → ~3k.
+- **Keyboard shortcuts** (`src/shortcuts.ts` is the single list, shown in Settings and the reader's `?` sheet). Reader additions: `]` `[` chapters, `+` `-` text size, `F` fullscreen, `?`. Library: `/` focuses search, `Esc` clears it.
+- **Accessibility**: skip link, `<nav aria-label="Main">`, `main#main` (focused on route change), per-route `document.title`, `Sheet` moves focus inside when opened (`Modal` already did), `prefers-reduced-motion` respected, and `src/theme/contrast.test.ts` reads `index.css` and requires ≥ 4.5:1 for the text/background/accent pairs in all five themes (this caught and fixed four low-contrast tokens: light `--muted`, light `--accent`, reader-light `--accent`, sepia `--muted`).
+- **Hosting**: `public/_headers` (Cloudflare Pages) = no-cache for `index.html`, `sw.js`, the manifest; immutable for `/assets/*`. Guide: `docs/deploy-cloudflare-pages.md`. Owner checklist: `docs/testing-checklist.md`.
+- **Verified by hand (Chrome, production build, `npm run preview`)**: service worker registered/active/controlling; 26 precache entries all present in Cache Storage; `Page.getInstallabilityErrors` empty and manifest has no errors; with the preview server **stopped**, a hard load of `/settings/sync` rendered from cache (offline start); rebuilt as a new version → banner appeared → *Restart now* → new version active, banner gone. **Not verifiable here:** the Android install flow and the real `beforeinstallprompt` UI (this PC's embedded browser doesn't fire it).
+
 ## 4. Data model
 
 ### Dexie database `boundless_pwa` (schema version 2)
@@ -254,7 +266,7 @@ AppSettings  { themeMode: system|light|dark, libraryViewMode, librarySortMode,
 
 ---
 
-## 5. File tree (through Phase 4)
+## 5. File tree (through Phase 5)
 
 ```
 Boundless-PWA/
@@ -270,19 +282,22 @@ Boundless-PWA/
 │   ├── fake-r2.js (+ .d.ts)       #   in-memory bucket for tests / dev server (NOT deployed)
 │   └── wrangler.toml.example      #   optional CLI deploy config
 ├── docs/cloudflare-sync-setup.md  # beginner setup guide for the owner
-├── public/
+├── docs/deploy-cloudflare-pages.md · docs/testing-checklist.md   # Phase 5: hosting guide + owner's test list
+├── public/  (+ _headers: Cloudflare Pages cache rules)
 │   ├── favicon.png
 │   ├── icons/ boundless-icon.png (512) · boundless-icon-192.png · boundless-maskable-512.png
 │   └── glossaries/ tolkien · asoiaf · cosmere · wheel-of-time (.json.gz, from the Flutter app) · silmarillion.sample.json
 └── src/
-    ├── main.tsx  App.tsx  index.css  appInfo.ts
+    ├── main.tsx  App.tsx  index.css  appInfo.ts  shortcuts.ts
+    ├── pwa/       updates · install · UpdateBanner · StorageNudge · AppCard    # Phase 5 install / update / storage
+    ├── theme/     contrast.test.ts                      # colour-contrast guard
     ├── models/    book.ts · settings.ts            # types, normalizeTags, normalizeSettings
     ├── db/        boundlessDb.ts · schema.ts · repo.ts   # Dexie class, row types + kv keys, DB operations
     ├── library/   snapshot.ts · merge.ts                         # snapshot read/apply, merge
     │              importer.ts · metadata.ts · covers.ts · folderImport.ts   # batch import (SHA-256 id), metadata rules, thumbnails, picker/folder/drop collection
     │              shelves.ts                                    # search / sort / tag filter / Currently reading / Author→Series grouping (pure)
     │              BookViews · BookCover · BookActionsDialog · ImportPanel   # UI pieces of the library
-    │              useImporter · useFileDrop · useCoverUrl                  # hooks
+    │              useImporter · useFileDrop · useCoverUrl · useProgressiveCount   # hooks
     ├── dictionary/ normalize · gzip · glossaries · bundled · seeding · dictionary · dictionaryPack · lookup   # logic
     │              DictionarySheet · wordFromPoint                          # reader look-up UI
     ├── reader/ …  also SelectionLookup · useReaderSelection                # "Look up" chip + selection hook
@@ -290,11 +305,11 @@ Boundless-PWA/
     │              txtParser · epubParser · pdfSource · openBook                # parsers (EPUB/PDF lazy)
     │              search · progress · contents · layoutDom · typography         # pure-ish logic
     │              TextReader · PdfReader · ReaderChrome · Sheet · ContentsSheet · SearchSheet · TypographySheet
-    │              usePageGestures · useBookIndex                                # hooks
+    │              usePageGestures · useBookIndex · ShortcutsSheet            # hooks + shortcuts sheet
     ├── sync/      config · errors · envelope · httpTransport · syncEngine · syncService · useAutoSync · describe   # Phase 4 cloud sync
     ├── backup/    backupFormat.ts · backup.ts · fileIo.ts  # parse/validate, build/restore, browser download
     ├── hooks/     useSettings.ts · useTheme.ts
-    ├── components/ Layout.tsx · ui.tsx · Modal.tsx
+    ├── components/ Layout.tsx · ui.tsx · Modal.tsx · ErrorBoundary.tsx · ShortcutList.tsx
     ├── screens/   LibraryScreen · SettingsScreen · BackupRestoreScreen · DictionarySettingsScreen · SyncSettingsScreen · ReaderScreen
     ├── dev/       demoData.ts                      # dev-only sample books
     └── test/      setup.ts (fake-indexeddb) · helpers.ts · syncHarness.ts (real Worker + fake bucket, in-process) · epubFixture.ts (builds EPUBs in memory) · dom.ts (stubLayout)
@@ -308,9 +323,9 @@ CSS variables in `src/index.css` (`:root[data-theme='light'|'dark']`) mapped to 
 
 ## 7. PWA configuration
 
-`vite.config.ts` → `VitePWA`: `registerType: 'autoUpdate'`, manifest (standalone, `#17120a` theme colour, 192/512 + maskable icons), Workbox precache of built assets with `navigateFallback: '/index.html'`. Precache includes `.mjs` (the pdf.js worker) and allows files up to 3 MB, so PDFs work offline. It also precaches `glossaries/*.json.gz` (≈ 8 MB, the built-in series glossaries) so they can be installed offline. The dev service worker is **off**; test installability/offline with `npm run build && npm run preview` (Phase 5 will verify on real devices).
+`vite.config.ts` → `VitePWA`: `registerType: 'prompt'` (new versions wait for the owner — see Phase 5 above), `clientsClaim`, `cleanupOutdatedCaches`, manifest `lang: 'en'`, manifest (standalone, `#17120a` theme colour, 192/512 + maskable icons), Workbox precache of built assets with `navigateFallback: '/index.html'`. Precache includes `.mjs` (the pdf.js worker) and allows files up to 3 MB, so PDFs work offline. It also precaches `glossaries/*.json.gz` (≈ 8 MB, the built-in series glossaries) so they can be installed offline. The dev service worker is **off**; test installability/offline/updates with `npm run build && npm run preview` (Phase 5 verified this in Chrome; real Android still to be tried by the owner).
 
-## 8. Tests (367)
+## 8. Tests (455)
 
 | File | Covers |
 |------|--------|
@@ -345,7 +360,15 @@ CSS variables in `src/index.css` (`:root[data-theme='light'|'dark']`) mapped to 
 | `src/reader/sheets.test.tsx` (13) | Contents/bookmarks sheet, search sheet (incl. "Searching…" vs "No matches"), appearance sheet |
 | `src/reader/TextReader.test.tsx` (12) | Page turns, section crossing (incl. going back), resize keeps anchor, jump, link navigation (happy-dom with stubbed layout) |
 
-Run: `npm test`. Tests use `fake-indexeddb` and a fresh uniquely-named database per test (`freshDb()`). happy-dom cannot do real layout, so column pagination was verified by hand in Chrome.
+| `src/theme/contrast.test.ts` (51) | WCAG contrast (≥ 4.5:1) of the real `index.css` tokens in both app themes and all three reader themes |
+| `src/library/progressive.test.tsx` (10) | `useProgressiveCount` (page size, show more, reset on a new search but not on list changes), `leadingAuthors`, 5,000-book search/sort/group speed guard |
+| `src/dev/demoData.test.ts` (2) | Bulk test-book generator; add/remove leaves the demo books alone |
+| `src/components/ErrorBoundary.test.tsx` (6) | Fallback UI, Try again, chunk-load hint, `resetKey`, route change clears a crash while the nav keeps working |
+| `src/pwa/pwa.test.tsx` (13) | `installHelp`, install-prompt capture (once only, dismissed, `appinstalled`), update store + `UpdateBanner` (hidden while reading), `StorageNudge` (all branches) |
+| `src/shortcuts.test.tsx` (5) | Shortcut data sanity, `ShortcutList`, `ShortcutsSheet` focus + Esc, `Sheet` focus rules |
+| `src/App.test.tsx` (5) | Routes render (titles, skip link, nav landmark, Settings App + shortcuts cards), unknown address → library, missing book doesn't crash, library `/` shortcut |
+
+Run: ``npm test``. Tests use `fake-indexeddb` and a fresh uniquely-named database per test (`freshDb()`). happy-dom cannot do real layout, so column pagination was verified by hand in Chrome.
 
 ## 9. Dependencies (installed)
 
@@ -363,6 +386,7 @@ Dev: `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `vite-p
 | 2026-12-02 | Git initialised; private GitHub repo `jwarren9393/Boundless-PWA` created and Phase 1 pushed |
 | 2026-12-02 | **Phase 2:** reader engine — TXT/EPUB/PDF parsers, section-based CSS-column pagination, typography + light/sepia/dark reader themes, fixed overlay menu, bookmarks, in-book search, contents sheet, minimal "Add books" picker, font family + margin settings; 171 tests |
 | 2026-12-02 | **Phase 3:** `quickImport` → `importer` (batch, folder, drag-drop, metadata, covers, progress/cancel); Grid/Compact/List/Shelves views, Currently reading, search, sort, collections, edit details, mark unread, delete; Dexie schema v2; bundled series glossaries (auto-seeded, opt-out, custom import); installable English dictionary pack + `scripts/convert-dictionary.mjs`; reader look-up sheet (selection chip, `D`, nested taps, back-stack, typed look-up); 292 tests; version 0.3.0 |
+| 2026-12-03 | **Phase 5:** prompt-style service-worker updates + update bar, install capture + Settings → App card, persistent-storage nudge, error boundaries, progressive library rendering (3,000-book check), keyboard-shortcut pass (? sheet, [ ] + - F, library /), accessibility pass (skip link, landmarks, titles, focus, contrast fixes + test), _headers, deploy + testing guides; verified install/offline/update in Chrome; 455 tests; version 0.5.0 |
 | 2026-12-03 | **Phase 4:** cloud sync — `worker/sync-worker.js` (R2 + bearer token + ETag preconditions + CORS), `src/sync/*` (config, AES-GCM envelope, HTTP transport, pull→merge→push engine, single-flight service, auto-sync triggers), Settings → Cloud sync screen, `docs/cloudflare-sync-setup.md`, `scripts/dev-sync-server.mjs`; 367 tests; version 0.4.0 |
 
 ### Attribution

@@ -174,3 +174,17 @@ export function groupByAuthor(items: readonly LibraryItem[]): AuthorShelf[] {
       return Number(au) - Number(bu) || compareText(a.author, b.author)
     })
 }
+
+/**
+ * The first whole authors (in shelf order) that together hold at least `minCount` books, as a flat
+ * list. Used to show a big bookshelf a few authors at a time without ever cutting an author's
+ * row in half (the "N books" counts stay true).
+ */
+export function leadingAuthors(items: readonly LibraryItem[], minCount: number): LibraryItem[] {
+  const out: LibraryItem[] = []
+  for (const author of groupByAuthor(items)) {
+    if (out.length >= minCount) break
+    for (const series of author.series) out.push(...series.items)
+  }
+  return out
+}

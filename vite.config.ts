@@ -13,13 +13,16 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // "prompt": a new version waits until the owner taps "Restart now" (see src/pwa/updates.ts), so the
+      // app's files are never swapped underneath an open book.
+      registerType: 'prompt',
       includeAssets: ['favicon.png', 'icons/boundless-icon.png'],
       manifest: {
         id: '/',
         name: 'Boundless',
         short_name: 'Boundless',
         description: 'Private, offline-first reader for your own EPUB, TXT and PDF books',
+        lang: 'en',
         theme_color: '#17120a',
         background_color: '#17120a',
         display: 'standalone',
@@ -39,6 +42,9 @@ export default defineConfig({
         globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff2}', 'glossaries/*.json.gz'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallback: '/index.html',
+        // The very first install takes control of the page right away, so "ready to work offline" is true immediately.
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
       },
       // The dev-time service worker makes "why is my change not showing?" bugs.
       // Installability is checked against `npm run build && npm run preview` (Phase 5).

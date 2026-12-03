@@ -2,7 +2,7 @@
 
 A private, **offline-first book reader that runs in your browser** and installs like an app. Import your own **EPUB, TXT and PDF** books, read them in a fast, distraction-free reader, and keep everything on your own device. No account, no tracking, no server.
 
-**Version:** 0.4.0 (Phase 4 of 5) · This is the web rewrite of the Flutter app **Boundless**.
+**Version:** 0.5.0 (Phase 5 of 5 built — waiting for your testing, then 1.0.0) · This is the web rewrite of the Flutter app **Boundless**.
 
 > **What works today:** the app shell, settings, **backup / restore**, the **reader**, the full **library** (import files or whole folders, covers, series shelves, search, collections) and **offline look-ups** (built-in series glossaries plus an installable English dictionary). **Optional cloud sync** through your own Cloudflare account is built too, but stays off until you set it up (see [Cloud sync](#cloud-sync-optional)).
 
@@ -10,7 +10,7 @@ A private, **offline-first book reader that runs in your browser** and installs 
 
 ## Features
 
-### Available now (Phases 1–4)
+### Available now (Phases 1–5)
 
 | Feature | Details |
 |---------|---------|
@@ -28,7 +28,12 @@ A private, **offline-first book reader that runs in your browser** and installs 
 | **Search in book** | Search button or `/` / `Ctrl+F`: matches across the whole book with snippets; tap one to jump to it (highlighted) |
 | **Progress slider** | Drag the bottom slider to jump anywhere; chapter buttons skip ahead/back |
 | **Cloud sync (optional)** | Settings → Cloud sync. Keeps progress, bookmarks, tags, library details and settings the same on all your devices through **your own** Cloudflare R2 bucket. **Off until you set it up** — nothing is uploaded before that. Optional passphrase encrypts everything on your device first. Book files are not synced. Setup guide: [`docs/cloudflare-sync-setup.md`](docs/cloudflare-sync-setup.md) |
-| **Installable PWA** | Works offline once loaded; can be installed to your desktop or phone home screen |
+| **Installable PWA** | Works offline once loaded; can be installed to your desktop or phone home screen (Settings → App has an **Install** button, or tells you how for your browser). A bar tells you when the app is ready to work offline. To put it on your phone it needs an `https://` address — see [`docs/deploy-cloudflare-pages.md`](docs/deploy-cloudflare-pages.md) |
+| **Safe updates** | When a new version is available a bar says so; **Restart now** switches when *you* choose. It never appears while you are reading and never swaps the app under an open book |
+| **Keyboard shortcuts** | Reader: arrows / PageUp / PageDown / Space, `[` `]` chapters, `Home`, `M` menu, `T` contents, `B` bookmark, `/` search, `D` look up, `+` `−` text size, `F` fullscreen, `?` shows the list. Library: `/` focuses search, `Esc` clears it. The full list is in Settings → Keyboard shortcuts |
+| **Big libraries** | The library draws about 100 books at a time and loads more as you scroll (tested with 3,000 books), so searching and switching views stay quick |
+| **Calm errors** | If a screen ever crashes you get a short explanation with *Try again* / *Back to library* instead of a blank page; your data is never touched |
+| **Accessibility** | Skip-to-content link, labelled landmarks, a page title per screen, focus moves into dialogs, text contrast checked by an automated test in every theme, respects "reduce motion" |
 | **Light / dark / system theme** | Switch in Settings → Appearance; no flash when the app opens |
 | **Reading defaults** | Set default font size (12–32), line height (1.2–2.4), font, margins and reader theme (light / sepia / dark) — also changeable inside the reader |
 | **"File missing" marker** | After restoring a backup on a new device your books show up with their details but no file; add the same files again and everything re-attaches |
@@ -37,11 +42,9 @@ A private, **offline-first book reader that runs in your browser** and installs 
 | **Safe by design** | Invalid or damaged backup files are rejected with a clear message; broken entries are skipped, not trusted |
 | **Storage protection** | "Protect my library" asks the browser not to clear your data when the disk is low |
 
-### Coming next
+### Still to do
 
-| Phase | What you will get |
-|-------|-------------------|
-| **5 — Polish** | Install/offline checks, update prompts, keyboard shortcuts, testing |
+Nothing is planned beyond **your testing**: [docs/testing-checklist.md](docs/testing-checklist.md) walks through install, offline, updates, Android, the reader, sync and backups. Android install and a real Cloudflare sync have not been tried by the agent (no phone / account here), so those are the most valuable things to check.
 
 ### Known limits of the reader
 
@@ -80,9 +83,9 @@ npm run dev        # open http://localhost:5174
 | Command | What it does |
 |---------|--------------|
 | `npm run dev` | Dev server with live reload |
-| `npm test` | Run the 367 automated tests |
+| `npm test` | Run the 455 automated tests |
 | `npm run build` | Type-check and build the production app (also creates the offline service worker) |
-| `npm run preview` | Serve the production build at http://localhost:4174 — use this to try **install** and **offline** |
+| `npm run preview` | Serve the production build at http://localhost:4174 — use this to try **install**, **offline** and **updates** |
 | `npm run lint` | Code lint |
 
 To try the reader: open the library, click **Add books** (or drag files onto the page), choose EPUB / TXT / PDF files, then click a book. Series glossaries install themselves in the background the first time the app loads (needs a connection that one time). Dev builds also have *Settings → Developer → Add demo books* (library cards only — they have no book file, so they show "file missing").
@@ -141,7 +144,7 @@ The original Flutter app's docs are kept, read-only, in [`docs/flutter-reference
 2. ✅ **Phase 2** — Reader engine (smooth pagination, typography/themes, immersive overlay, bookmarks, search)
 3. ✅ **Phase 3** — Library management, offline dictionary, series glossaries
 4. ✅ **Phase 4** — Cloudflare R2 sync (built, dormant until configured; not yet run against a real Cloudflare account)
-5. ⬜ **Phase 5** — Installability / offline verification, polish, testing
+5. ✅ **Phase 5** — Install / offline / update flow, error screens, shortcuts, accessibility, big-library paging, docs (built; awaiting your testing — see the checklist)
 
 ---
 

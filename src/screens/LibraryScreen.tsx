@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Button, EmptyState, SegmentedControl } from '@/components/ui'
 import { db } from '@/db/boundlessDb'
 import { markBookUnread } from '@/db/repo'
 import { useSettings } from '@/hooks/useSettings'
+import StorageNudge from '@/pwa/StorageNudge'
 import BookActionsDialog from '@/library/BookActionsDialog'
 import { BookGrid, BookList, Bookshelf, CurrentlyReadingShelf } from '@/library/BookViews'
 import {
@@ -14,9 +15,10 @@ import {
   supportsDirectoryPicker,
 } from '@/library/folderImport'
 import ImportPanel from '@/library/ImportPanel'
-import { arrangeLibrary, collectTags, currentlyReading, type LibraryItem } from '@/library/shelves'
+import { arrangeLibrary, collectTags, currentlyReading, leadingAuthors, type LibraryItem } from '@/library/shelves'
 import { useFileDrop } from '@/library/useFileDrop'
 import { useImporter } from '@/library/useImporter'
+import { useProgressiveCount } from '@/library/useProgressiveCount'
 import { LIBRARY_SORT_MODES, type LibrarySortMode, type LibraryViewMode } from '@/models/settings'
 
 async function loadLibrary(): Promise<LibraryItem[]> {
@@ -50,10 +52,25 @@ export default function LibraryScreen() {
   const importer = useImporter()
   const fileInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
 
   const [query, setQuery] = useState('')
   const [tag, setTag] = useState<string | null>(null)
   const [menuItem, setMenuItem] = useState<string | null>(null)
+
+  // / jumps to the search box (like the reader's / opens its search).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
+      const target = e.target instanceof Element ? e.target : null
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+      if (!searchInput.current) return
+      e.preventDefault()
+      searchInput.current.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const dragging = useFileDrop((collected) => void importer.start(collected))
 
@@ -65,6 +82,15 @@ export default function LibraryScreen() {
     () => arrangeLibrary(all, { query, tag: activeTag, sort: settings.librarySortMode }),
     [all, query, activeTag, settings.librarySortMode],
   )
+  // Show a long library a screenful at a time (3,000 cards at once makes search and view changes sluggish).
+  const { count: shownCount, showMore, sentinel } = useProgressiveCount(
+    arranged.length,
+    `${query}|${activeTag}|${settings.librarySortMode}|${settings.libraryViewMode}`,
+  )
+  const shown = useMemo(() => {
+    if (shownCount >= arranged.length) return arranged
+    return settings.libraryViewMode === 'bookshelf' ? leadingAuthors(arranged, shownCount) : arranged.slice(0, shownCount)
+  }, [arranged, shownCount, settings.libraryViewMode])
   const reading = useMemo(() => currentlyReading(all), [all])
   const filtering = query.trim() !== '' || activeTag !== null
   const menuTarget = menuItem ? all.find((i) => i.book.id === menuItem) : undefined
@@ -131,6 +157,8 @@ export default function LibraryScreen() {
 
       <ImportPanel state={importer.state} onCancel={importer.cancel} onDismiss={importer.dismiss} />
 
+      <StorageNudge bookCount={all.length} />
+
       {items !== undefined && all.length === 0 ? (
         <EmptyState icon="📚" title="Your library is empty">
           Use <strong>Add books</strong> or <strong>Add folder</strong> — or just drag EPUB, TXT and PDF files (or a whole folder) onto this page. For
@@ -145,9 +173,16 @@ export default function LibraryScreen() {
           <>
             <div className="flex flex-wrap items-center gap-3">
               <input
+                ref={searchInput}
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && query) {
+                    e.preventDefault()
+                    setQuery('')
+                  }
+                }}
                 placeholder="Search title, author or series…"
                 aria-label="Search the library"
                 className="min-w-0 flex-1 basis-56 rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent"
@@ -195,11 +230,20 @@ export default function LibraryScreen() {
                 {activeTag ? <> in “{activeTag}”</> : null}.
               </EmptyState>
             ) : settings.libraryViewMode === 'bookshelf' ? (
-              <Bookshelf items={arranged} onMenu={(i) => setMenuItem(i.book.id)} />
+              <Bookshelf items={shown} onMenu={(i) => setMenuItem(i.book.id)} />
             ) : settings.libraryViewMode === 'list' ? (
-              <BookList items={arranged} onMenu={(i) => setMenuItem(i.book.id)} />
+              <BookList items={shown} onMenu={(i) => setMenuItem(i.book.id)} />
             ) : (
-              <BookGrid items={arranged} compact={settings.libraryViewMode === 'compact'} onMenu={(i) => setMenuItem(i.book.id)} />
+              <BookGrid items={shown} compact={settings.libraryViewMode === 'compact'} onMenu={(i) => setMenuItem(i.book.id)} />
+            )}
+
+            {shown.length < arranged.length && (
+              <div ref={sentinel} className="flex flex-col items-center gap-2 py-4 text-sm text-muted" data-testid="show-more">
+                <span>
+                  Showing {shown.length.toLocaleString()} of {arranged.length.toLocaleString()}
+                </span>
+                <Button onClick={showMore}>Show more</Button>
+              </div>
             )}
           </>
         )

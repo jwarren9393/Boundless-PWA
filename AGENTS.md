@@ -24,7 +24,7 @@
 | Stack | React 19 + TypeScript + Vite + Tailwind CSS v4 + `vite-plugin-pwa` + Dexie (IndexedDB) + Vitest |
 | Same stack pattern as | Anima PWA (`../Anima/web_pwa`) |
 | Platforms | Any modern browser; installable to desktop / Android home screen |
-| Version | `0.4.0` (Phase 4 done) |
+| Version | `0.5.0` (Phase 5 built; becomes `1.0.0` after the owner's testing) |
 | GitHub | `https://github.com/jwarren9393/Boundless-PWA` (**private**) |
 | Hosting plan | Cloudflare Pages (static) — optional Worker + R2 later for sync |
 
@@ -58,12 +58,11 @@ Header hygiene: bump **Last updated** (and test count) on documents you touch.
 
 ## Current status
 
-**Phase:** Phase 4 complete — **waiting for owner review before Phase 5**
+**Phase:** Phase 5 built — **all 5 phases done; waiting for the owner's testing** (`docs/testing-checklist.md`), then bump to 1.0.0
 **Last updated:** 2026-12-03
-**Tests:** 367 passing (`npm test`) · `npm run build` and `npm run lint` clean
+**Tests:** 455 passing (`npm test`) · `npm run build` and `npm run lint` clean
 
-**Last agent action:** Built Phase 4 (cloud sync, dormant until configured). A copy-paste Cloudflare Worker (`worker/sync-worker.js`) sits in front of one R2 object and checks a bearer token; the browser only knows the Worker address + token. The app side (`src/sync/`) downloads the cloud copy, decrypts it (optional passphrase, AES-256-GCM), merges it into the local library in **one Dexie transaction** with the existing `mergeSnapshots` rules, and uploads only if the merged result differs — using `If-Match`/`If-None-Match` ETag preconditions so two devices cannot overwrite each other (412 → re-download, re-merge, retry). Settings → Cloud sync has Worker address / token / passphrase / on-off / Test connection / Sync now / status. Auto-sync runs on launch, when the app becomes visible, when the connection returns, and after leaving the reader — and does nothing at all unless enabled and configured. Verified by hand in Chrome with two origins (`localhost:5174` and the LAN address = two "devices") against `scripts/dev-sync-server.mjs`, which runs the real Worker script on a fake in-memory bucket. **Not tested against real Cloudflare** (no account/bucket yet) — the setup guide is `docs/cloudflare-sync-setup.md`.
-
+**Last agent action:** Built and hand-verified Phase 5. **Updates:** the service worker now runs in "prompt" mode — a new version downloads and waits; a bar says "A new version of Boundless is ready" and **Restart now** switches (hidden inside the reader). **Install:** the browser's install prompt is captured at start-up; Settings → App has an Install button (or per-browser instructions) and the version. **Storage nudge** for unprotected libraries. **Error boundaries** (whole app, plus per screen so the nav survives). **Big libraries:** the library renders 96 books at a time (IntersectionObserver + "Show more"; Shelves pages by whole author); checked with 3,000 generated books. **Keyboard:** one shortcut list (`src/shortcuts.ts`) shown in Settings and the reader's `?` sheet; new keys `[` `]` `+` `-` `F` `?`, library `/` and Esc. **Accessibility:** skip link, nav landmarks, page titles, focus into dialogs/sheets, 4 low-contrast colour tokens fixed and guarded by `src/theme/contrast.test.ts`. **Hosting:** `public/_headers`, `docs/deploy-cloudflare-pages.md`, `docs/testing-checklist.md`. Verified in Chrome on a production build: service worker active, 26/26 precache entries cached, no installability errors, **offline cold start with the server stopped works**, and the full update flow (new build → banner → Restart now → new version, banner gone). **Not verified (no phone / Cloudflare account here):** the Android install flow, iOS, and real Cloudflare sync from Phase 4.
 ### What works today
 
 - App shell with responsive nav (side rail on desktop, bottom tabs on phones), System/Light/Dark theme without flash on load
@@ -75,11 +74,20 @@ Header hygiene: bump **Last updated** (and test count) on documents you touch.
 - Settings: theme, reading defaults, storage usage + "protect my library"
 - **Backup & restore:** export JSON; import with validation, preview of changes, **Merge** or **Replace** (glossaries/dictionary are never part of a backup)
 - **Reader** (`/read/:id`, fullscreen): EPUB / TXT / PDF; tap zones, swipe, wheel, keyboard; position = chapter + character offset (PDF: page); progress slider; bookmarks; search; contents / TOC sheet; Appearance sheet
-- Dev builds only: Settings → Developer → "Add demo books"
+- **Phase 5:** installable with Install button + offline-ready/update bars (never in the reader), storage-protection nudge, error screens instead of blank pages, shortcuts list (Settings + reader `?`), accessibility pass, library paging for big collections (3,000 books checked)
+- Dev builds only: Settings → Developer → "Add demo books" / "Add 3,000 test books" / "Remove test books"
 
 ### Not built yet (by design)
 
-Install/offline verification and polish (Phase 5). See roadmap.
+Nothing on the roadmap. Remaining work is the owner's testing (`docs/testing-checklist.md`) and whatever it turns up. Out-of-scope items below stay out unless the owner asks.
+
+### Known snags (Phase 5)
+
+- **Android / iOS install not tried by an agent.** Desktop Chrome verified installability (no errors from `Page.getInstallabilityErrors`) but this PC's embedded browser doesn't fire `beforeinstallprompt`, so the Install button itself was only unit-tested with a fake event. Phone install needs an `https://` address → `docs/deploy-cloudflare-pages.md` (Cloudflare Pages).
+- The update bar is deliberately not shown in the reader; an update waits until the owner leaves the book (or restarts the app by hand).
+- Library paging means a very long list needs scrolling (or "Show more") to see everything; search/filter always works on the whole library. The Shelves view shows whole authors, so the first batch can be larger than 96 books.
+- Reader view/keys were checked on a TXT book in Chrome; EPUB/PDF keyboard behaviour is shared code but was not re-checked by hand this phase.
+- The 3,000 test books are dev data in the *dev* origin's database (`localhost:5174`) — use Settings → Developer → "Remove test books" to clear them.
 
 ### Known snags (Phase 4)
 
@@ -137,12 +145,12 @@ Pause after each phase and summarize before moving on.
 - [x] Copy-paste Worker script + setup notes (`docs/cloudflare-sync-setup.md`, `worker/wrangler.toml.example`)
 - [ ] First run against a real Cloudflare account (owner action; see snags)
 
-### Phase 5 — PWA installability, offline check, polish, testing
+### Phase 5 — PWA installability, offline check, polish, testing — **DONE (2026-12-03)**
 
-- [ ] Verify install prompt + offline start on desktop Chrome/Edge and Android (production build via `npm run preview` / deployed)
-- [ ] Update flow (service-worker update prompt), persistent-storage nudge, error boundaries
-- [ ] Accessibility / keyboard shortcuts pass, large-library performance check
-- [ ] Test sweep (unit + a few component/integration tests), docs final pass
+- [x] Verify install + offline start on desktop Chrome (production build via `npm run preview`; no installability errors, offline cold start OK). **Android/Edge: owner to test** (`docs/testing-checklist.md`)
+- [x] Update flow (service-worker update prompt), persistent-storage nudge, error boundaries
+- [x] Accessibility / keyboard shortcuts pass, large-library performance check
+- [x] Test sweep (unit + a few component/integration tests), docs final pass (455 tests; deploy guide + owner testing checklist)
 
 ---
 
@@ -187,6 +195,14 @@ Pause after each phase and summarize before moving on.
 | 2026-12-03 | `sync-config` is written through `repo.ts` with **patch-style transactions** (`saveSyncConfig`) | A running sync updating "last synced" can't overwrite a token being saved |
 | 2026-12-03 | Worker URL must be **https** (http only for localhost); stored URL is normalised (scheme added, trailing slash removed) | The token travels with every request |
 | 2026-12-03 | Auto-sync triggers: launch, tab becomes visible (≥ 2 min apart), `online`, leaving a reader route (15 s grace + 1.5 s delay); all go through `syncNow`, which is single-flight (+ `navigator.locks` across tabs) and returns `dormant` unless enabled + configured | Keeps devices in step without a background process a PWA doesn't have; dormant means zero network |
+| 2026-12-03 | Service worker **`registerType: 'prompt'`** (not autoUpdate); update applies only on the owner's "Restart now"; bar hidden on `/read/*` | An automatic swap could replace the app's files under a half-loaded reader; the owner chooses the moment |
+| 2026-12-03 | `beforeinstallprompt` is captured in `main.tsx` **before React renders** (`pwa/install.ts`) and shown through our own Install button | The browser fires it once, early; a late listener would miss it |
+| 2026-12-03 | Library list is **progressively rendered** (96 at a time, IntersectionObserver + button); filtering/sorting still run over everything; Shelves pages by whole authors | 3,000 books made 46k DOM nodes and slow typing; this cut it to ~3k with no change to search results |
+| 2026-12-03 | Error boundaries: one around the whole app and a `RouteBoundary` per screen (resets on route change); they only `console.error` | No telemetry rule; keep the nav usable when one screen breaks |
+| 2026-12-03 | All shortcuts are listed in **one file** (`src/shortcuts.ts`) used by Settings and the reader sheet | Documentation can't drift from a second copy (a test checks the listed keys exist) |
+| 2026-12-03 | Colour contrast is enforced by a **test that reads `index.css`** (≥ 4.5:1 for text pairs in all 5 themes) | Four tokens failed AA; the test keeps future palette tweaks honest |
+| 2026-12-03 | `Sheet` focuses itself on open but does **not** restore focus on close | A focused menu button would turn the reader's Space key into "click that button" |
+| 2026-12-03 | `public/_headers` for Cloudflare Pages: `index.html`/`sw.js`/manifest `no-cache`, `/assets/*` immutable | The hashed assets cache forever while a new version is still noticed |
 | 2026-12-03 | The Worker is **plain JS** (`worker/sync-worker.js`, no build) with hand-written `.d.ts` so tests can import it; `worker/fake-r2.js` is a test/dev-only in-memory bucket. Tests run the real Worker in-process via an injected `fetch` | Owner can paste the file straight into the Cloudflare dashboard; the code that ships is the code that is tested |
 
 ---
@@ -196,7 +212,7 @@ Pause after each phase and summarize before moving on.
 ```bash
 npm install
 npm run dev        # http://localhost:5174
-npm test           # vitest (367 tests)
+npm test           # vitest (455 tests)
 npm run build      # tsc -b && vite build  (also generates the service worker)
 npm run preview    # serve the built app at http://localhost:4174 (use this to check install/offline)
 npm run lint       # oxlint
@@ -251,5 +267,5 @@ node scripts/convert-dictionary.mjs "..\Boundless\assets\dictionary\boundless-di
 | [`AGENTS.md`](AGENTS.md) | This file |
 | [`PROJECT_REFERENCE.md`](PROJECT_REFERENCE.md) | Technical encyclopedia + Flutter feature carry-over matrix |
 | [`README.md`](README.md) | User-facing overview |
-| [`docs/cloudflare-sync-setup.md`](docs/cloudflare-sync-setup.md) | Beginner step-by-step: R2 bucket + Worker + app settings (+ troubleshooting) |
+| [`docs/cloudflare-sync-setup.md`](docs/cloudflare-sync-setup.md) | Beginner step-by-step: R2 bucket + Worker + app settings (+ troubleshooting) |`n| [`docs/deploy-cloudflare-pages.md`](docs/deploy-cloudflare-pages.md) | Put the app on an https address (needed for Android install) |`n| [`docs/testing-checklist.md`](docs/testing-checklist.md) | The owner's manual test list for install / offline / update / sync / reader |
 | [`docs/flutter-reference/`](docs/flutter-reference/) | Read-only copy of the Flutter app's docs (feature/domain reference) |

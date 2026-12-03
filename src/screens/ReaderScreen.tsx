@@ -6,7 +6,7 @@ import { addBookmark, getReadingState, loadSettings, removeBookmark, saveReading
 import DictionarySheet from '@/dictionary/DictionarySheet'
 import { lookupWord } from '@/dictionary/lookup'
 import type { BookRecord, Bookmark, ReadingState } from '@/models/book'
-import type { ReaderDefaults } from '@/models/settings'
+import { FONT_SIZE_RANGE, type ReaderDefaults } from '@/models/settings'
 import { chapterText } from '@/reader/chapter'
 import { buildContentsItems } from '@/reader/contents'
 import ContentsSheet from '@/reader/ContentsSheet'
@@ -15,6 +15,7 @@ import { computeProgress, positionForProgress } from '@/reader/progress'
 import ReaderChrome from '@/reader/ReaderChrome'
 import SearchSheet from '@/reader/SearchSheet'
 import SelectionLookup from '@/reader/SelectionLookup'
+import ShortcutsSheet from '@/reader/ShortcutsSheet'
 import { useReaderSelection } from '@/reader/useReaderSelection'
 import type { SearchMatch } from '@/reader/search'
 import type { TextPageInfo, TextReaderHandle } from '@/reader/TextReader'
@@ -113,7 +114,13 @@ function Notice({ title, body }: { title: string; body: string }) {
 
 // ------------------------------------------------------------------------------------------
 
-type SheetName = 'contents' | 'search' | 'appearance' | 'dictionary' | null
+type SheetName = 'contents' | 'search' | 'appearance' | 'dictionary' | 'shortcuts' | null
+
+/** Full screen on / off (browsers only allow it from a key press or click, which is exactly when this runs). */
+function toggleFullscreen() {
+  if (document.fullscreenElement) void document.exitFullscreen?.()
+  else void document.documentElement.requestFullscreen?.().catch(() => undefined)
+}
 
 /** The page area of the text reader (where a word selection offers "Look up"). */
 const readerPage = () => document.querySelector('.reader-cols')
@@ -316,6 +323,15 @@ function ReaderSession({
   }, [])
 
   // ---- keyboard ----
+  const fontSize = reader.fontSize
+  const changeFontSize = useCallback(
+    (delta: number) => {
+      const next = Math.min(FONT_SIZE_RANGE.max, Math.max(FONT_SIZE_RANGE.min, fontSize + delta * FONT_SIZE_RANGE.step))
+      if (next !== fontSize) void updateSettings(db, { reader: { fontSize: next } })
+    },
+    [fontSize],
+  )
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target instanceof Element ? e.target : null
@@ -364,6 +380,27 @@ function ReaderSession({
         case 'D':
           openDictionary(selection)
           break
+        case ']':
+          stepChapter(1)
+          break
+        case '[':
+          stepChapter(-1)
+          break
+        case '+':
+        case '=':
+          if (!isPdf) changeFontSize(1)
+          break
+        case '-':
+          if (!isPdf) changeFontSize(-1)
+          break
+        case 'f':
+        case 'F':
+          toggleFullscreen()
+          break
+        case '?':
+          setSheet('shortcuts')
+          setChrome(false)
+          break
         case 'Escape':
           setChrome(false)
           break
@@ -374,7 +411,7 @@ function ReaderSession({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [sheet, toggleBookmark, openDictionary, selection])
+  }, [sheet, toggleBookmark, openDictionary, selection, stepChapter, changeFontSize, isPdf])
 
   const goBack = () => {
     flushSave()
@@ -494,6 +531,7 @@ function ReaderSession({
           onClose={() => setSheet(null)}
         />
       )}
+      {sheet === 'shortcuts' && <ShortcutsSheet onClose={() => setSheet(null)} />}
       {sheet === 'appearance' && (
         <TypographySheet
           reader={reader}

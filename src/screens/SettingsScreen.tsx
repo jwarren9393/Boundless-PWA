@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { APP_NAME, APP_VERSION } from '@/appInfo'
+import ShortcutList from '@/components/ShortcutList'
 import { Button, Card, SegmentedControl } from '@/components/ui'
 import { db } from '@/db/boundlessDb'
 import { loadSyncConfig } from '@/db/repo'
-import { addDemoBooks } from '@/dev/demoData'
+import { addBulkDemoBooks, addDemoBooks, removeBulkDemoBooks } from '@/dev/demoData'
 import { useSettings } from '@/hooks/useSettings'
+import AppCard from '@/pwa/AppCard'
+import { ALL_SHORTCUTS } from '@/shortcuts'
 import {
   FONT_SIZE_RANGE,
   LINE_HEIGHT_RANGE,
@@ -87,7 +90,7 @@ export default function SettingsScreen() {
               onChange={(theme) => void update({ reader: { theme } })}
             />
           </div>
-          <p className="text-xs text-muted">These apply to new reading sessions. The reader itself arrives in Phase 2.</p>
+          <p className="text-xs text-muted">These are the starting values for every book. You can also change them inside the reader (Appearance).</p>
         </div>
       </Card>
 
@@ -133,10 +136,18 @@ export default function SettingsScreen() {
 
       <StorageCard />
 
+      <AppCard />
+
+      <Card title="Keyboard shortcuts">
+        <ShortcutList groups={ALL_SHORTCUTS} />
+      </Card>
+
       {import.meta.env.DEV && (
         <Card title="Developer (dev builds only)">
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => void addDemoBooks(db)}>Add demo books</Button>
+            <Button onClick={() => void addBulkDemoBooks(db, 3000)}>Add 3,000 test books</Button>
+            <Button onClick={() => void removeBulkDemoBooks(db)}>Remove test books</Button>
           </div>
         </Card>
       )}
