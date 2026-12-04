@@ -24,7 +24,7 @@
 | Stack | React 19 + TypeScript + Vite + Tailwind CSS v4 + `vite-plugin-pwa` + Dexie (IndexedDB) + Vitest |
 | Same stack pattern as | Anima PWA (`../Anima/web_pwa`) |
 | Platforms | Any modern browser; installable to desktop / Android home screen |
-| Version | `0.5.0` (Phase 5 built; becomes `1.0.0` after the owner's testing) |
+| Version | `1.0.0` (first baseline: all 5 phases built, owner-tested on phone, desktop and tablet; sync confirmed across all three on 2026-12-04) |
 | GitHub | `https://github.com/jwarren9393/Boundless-PWA` (**private**) |
 | Hosting plan | Cloudflare Workers: the app is served by the GitHub-linked `boundless` Worker (`https://boundless.jakwanwwarren.workers.dev`); sync = Worker `boundless-sync` + R2 bucket `boundless-sync` (live since 2026-12-03) |
 
@@ -58,8 +58,8 @@ Header hygiene: bump **Last updated** (and test count) on documents you touch.
 
 ## Current status
 
-**Phase:** Phase 5 built — **all 5 phases done; waiting for the owner's testing** (`docs/testing-checklist.md`), then bump to 1.0.0
-**Last updated:** 2026-12-03
+**Phase:** all 5 phases done — **version 1.0.0 baseline** (2026-12-04). Owner tested phone, desktop and tablet; sync works across all three. Future work is owner-directed tweaks.
+**Last updated:** 2026-12-04
 **Tests:** 462 passing (`npm test`) · `npm run build` and `npm run lint` clean
 
 **Last agent action:** Built and hand-verified Phase 5. **Updates:** the service worker now runs in "prompt" mode — a new version downloads and waits; a bar says "A new version of Boundless is ready" and **Restart now** switches (hidden inside the reader). **Install:** the browser's install prompt is captured at start-up; Settings → App has an Install button (or per-browser instructions) and the version. **Storage nudge** for unprotected libraries. **Error boundaries** (whole app, plus per screen so the nav survives). **Big libraries:** the library renders 96 books at a time (IntersectionObserver + "Show more"; Shelves pages by whole author); checked with 3,000 generated books. **Keyboard:** one shortcut list (`src/shortcuts.ts`) shown in Settings and the reader's `?` sheet; new keys `[` `]` `+` `-` `F` `?`, library `/` and Esc. **Accessibility:** skip link, nav landmarks, page titles, focus into dialogs/sheets, 4 low-contrast colour tokens fixed and guarded by `src/theme/contrast.test.ts`. **Hosting:** `public/_headers`, `docs/deploy-cloudflare-pages.md`, `docs/testing-checklist.md`. Verified in Chrome on a production build: service worker active, 26/26 precache entries cached, no installability errors, **offline cold start with the server stopped works**, and the full update flow (new build → banner → Restart now → new version, banner gone). **Not verified (no phone / Cloudflare account here):** the Android install flow, iOS, and real Cloudflare sync from Phase 4.

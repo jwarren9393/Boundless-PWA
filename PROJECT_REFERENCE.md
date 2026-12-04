@@ -4,7 +4,7 @@
 >
 > **Status and roadmap:** [`AGENTS.md`](AGENTS.md) · **User guide:** [`README.md`](README.md)
 >
-> **Last updated:** 2026-12-03 · **Version:** `0.5.0` (Phase 5) · **Tests:** 455
+> **Last updated:** 2026-12-04 · **Version:** `1.0.0` (baseline after Phase 5) · **Tests:** 462
 
 ---
 
@@ -392,6 +392,7 @@ Dev: `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `vite-p
 | 2026-12-03 | **Phase 4:** cloud sync — `worker/sync-worker.js` (R2 + bearer token + ETag preconditions + CORS), `src/sync/*` (config, AES-GCM envelope, HTTP transport, pull→merge→push engine, single-flight service, auto-sync triggers), Settings → Cloud sync screen, `docs/cloudflare-sync-setup.md`, `scripts/dev-sync-server.mjs`; 367 tests; version 0.4.0 |
 | 2026-12-03 | **Cloudflare go-live:** `worker/wrangler.toml` added; sync Worker `boundless-sync` and R2 bucket `boundless-sync` deployed with Wrangler; token set as a secret; `ALLOWED_ORIGIN` extended to the deployed app (fixed a CORS block); sync and deploy guides rewritten to match; owner workflow documented in AGENTS.md |
 | 2026-12-03 | **Import timing + sync check:** the import summary shows a *Timing details* block (total, time the page was in the background, average per step, slowest book) to find why one phone imported ~100x slower than the PC; importBooks now reports totalMs and hiddenMs; 459 tests |
+| 2026-12-04 | **Version 1.0.0:** baseline after the owner's testing (phone, desktop, tablet; sync across all three). `package.json` and `package-lock.json` bumped; `APP_VERSION` flows to Settings and backups | Owner's request: a stable starting point before tweaks |
 | 2026-12-03 | **Sync wrong-address check:** a Worker address that is really the app's own address (its web page answers 200) was shown as "Connected" and then failed with an ETag error. `ping` now requires the Worker's JSON reply and both messages name the address problem; 3 tests added (462 total) |
 
 ### Attribution

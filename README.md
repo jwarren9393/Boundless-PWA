@@ -2,7 +2,7 @@
 
 A private, **offline-first book reader that runs in your browser** and installs like an app. Import your own **EPUB, TXT and PDF** books, read them in a fast, distraction-free reader, and keep everything on your own device. No account, no tracking, no server.
 
-**Version:** 0.5.0 (Phase 5 of 5 built — waiting for your testing, then 1.0.0) · This is the web rewrite of the Flutter app **Boundless**.
+**Version:** 1.0.0 (all 5 phases built and tested on phone, desktop and tablet) · This is the web rewrite of the Flutter app **Boundless**.
 
 > **What works today:** the app shell, settings, **backup / restore**, the **reader**, the full **library** (import files or whole folders, covers, series shelves, search, collections) and **offline look-ups** (built-in series glossaries plus an installable English dictionary). **Optional cloud sync** through your own Cloudflare account is built too, but stays off until you set it up (see [Cloud sync](#cloud-sync-optional)).
 
@@ -44,7 +44,7 @@ A private, **offline-first book reader that runs in your browser** and installs 
 
 ### Still to do
 
-Nothing is planned beyond **your testing**: [docs/testing-checklist.md](docs/testing-checklist.md) walks through install, offline, updates, Android, the reader, sync and backups. Android install has not been tried by the agent (no phone here). The sync Worker is live on Cloudflare, so the first sync from the deployed site and a second device are the most valuable things to check.
+Version 1.0.0 is the baseline: all five phases are built, and sync has been checked on a phone, a desktop and a tablet. Further changes are tweaks you ask for. [docs/testing-checklist.md](docs/testing-checklist.md) still lists the install, offline, update and reader checks if you want to re-run them.
 
 ### Known limits of the reader
 
