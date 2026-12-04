@@ -23,10 +23,42 @@ function compareText(a: string, b: string): number {
   return collator.compare(a, b)
 }
 
-function compareTitle(a: LibraryItem, b: LibraryItem): number {
-  return compareText(a.book.title, b.book.title)
+/** A title without its leading "The", "A" or "An", so "The Hobbit" files under H. */
+export function titleSortKey(title: string): string {
+  const t = title.trim()
+  const m = /^(?:the|an|a)\s+(\S.*)$/i.exec(t)
+  return m ? m[1] : t
 }
 
+function compareTitle(a: LibraryItem, b: LibraryItem): number {
+  return compareText(titleSortKey(a.book.title), titleSortKey(b.book.title)) || compareText(a.book.title, b.book.title)
+}
+
+const NAME_SUFFIXES = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'phd', 'md'])
+
+/**
+ * What an author sorts by when you sort by last name: the first author only, "Last, First" kept as it is,
+ * otherwise the last word (ignoring Jr., III and the like) moved to the front.
+ * "Brandon Sanderson" → "Sanderson Brandon"; "J.R.R. Tolkien" → "Tolkien J.R.R."; "Tolkien, J.R.R." → "Tolkien J.R.R.".
+ */
+export function surnameSortKey(author: string): string {
+  const first = (author.split(/\s*(?:&|;|\band\b)\s*/i)[0] ?? author).trim()
+  if (first.includes(',')) return first.replace(/\s*,\s*/, ' ')
+  const words = first.split(/\s+/).filter(Boolean)
+  while (words.length > 1 && NAME_SUFFIXES.has(words[words.length - 1].toLowerCase().replace(/\.$/, ''))) words.pop()
+  const last = words.pop() ?? first
+  return `${last} ${words.join(' ')}`.trim()
+}
+
+/** A fixed pseudo-random number for (id, seed): the same seed always gives the same shuffle. */
+function shuffleKey(id: string, seed: number): number {
+  let h = (2166136261 ^ seed) >>> 0
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619)
+  h ^= h >>> 13
+  h = Math.imul(h, 0x5bd1e995)
+  h ^= h >>> 15
+  return h >>> 0
+}
 export function progressOf(item: LibraryItem): number {
   return item.state?.progress ?? 0
 }
@@ -62,12 +94,28 @@ export function collectTags(items: readonly LibraryItem[]): string[] {
 }
 
 /**
- * Sort modes (ties always fall back to title A→Z):
+ * Sort modes. Ties always fall back to title A→Z (ignoring a leading "The"/"A"/"An"), so the order is stable.
  *  - recent: last opened first; never-opened books after those, newest added first
- *  - title / author (no author last) / progress (most read first)
+ *  - stale: the books you have gone longest without opening — never-opened first (oldest added first), then
+ *    the ones opened longest ago
+ *  - added / added-oldest: when the book came into the library
+ *  - progress: most read first (finished books on top); unread: least read first (not started, then partway, then finished)
+ *  - title / title-desc; author (as typed, no author last); surname (by last name, no author last)
+ *  - series: by series name, books in series order, books without a series last
+ *  - size / size-asc: file size (handy before "Remove files")
+ *  - format: EPUB, PDF, TXT, then title
+ *  - random: a shuffle; the same `seed` gives the same order, a new seed reshuffles
  */
-export function sortItems(items: readonly LibraryItem[], mode: LibrarySortMode): LibraryItem[] {
+export function sortItems(items: readonly LibraryItem[], mode: LibrarySortMode, options: { seed?: number } = {}): LibraryItem[] {
   const sorted = [...items]
+  const byAuthor = (key: (author: string) => string) => (a: LibraryItem, b: LibraryItem) => {
+    const aa = a.book.author?.trim()
+    const ba = b.book.author?.trim()
+    if (aa && ba) return compareText(key(aa), key(ba)) || compareTitle(a, b)
+    if (aa) return -1
+    if (ba) return 1
+    return compareTitle(a, b)
+  }
   switch (mode) {
     case 'recent':
       sorted.sort((a, b) => {
@@ -79,32 +127,73 @@ export function sortItems(items: readonly LibraryItem[], mode: LibrarySortMode):
         return b.book.addedAt - a.book.addedAt || compareTitle(a, b)
       })
       break
+    case 'stale':
+      sorted.sort((a, b) => {
+        const ao = a.state?.lastOpenedAt
+        const bo = b.state?.lastOpenedAt
+        if (ao !== undefined && bo !== undefined) return ao - bo || compareTitle(a, b)
+        if (ao !== undefined) return 1
+        if (bo !== undefined) return -1
+        return a.book.addedAt - b.book.addedAt || compareTitle(a, b)
+      })
+      break
+    case 'added':
+      sorted.sort((a, b) => b.book.addedAt - a.book.addedAt || compareTitle(a, b))
+      break
+    case 'added-oldest':
+      sorted.sort((a, b) => a.book.addedAt - b.book.addedAt || compareTitle(a, b))
+      break
     case 'title':
       sorted.sort(compareTitle)
       break
+    case 'title-desc':
+      sorted.sort((a, b) => compareTitle(b, a))
+      break
     case 'author':
+      sorted.sort(byAuthor((author) => author))
+      break
+    case 'surname':
+      sorted.sort(byAuthor(surnameSortKey))
+      break
+    case 'series':
       sorted.sort((a, b) => {
-        const aa = a.book.author?.trim()
-        const ba = b.book.author?.trim()
-        if (aa && ba) return compareText(aa, ba) || compareTitle(a, b)
-        if (aa) return -1
-        if (ba) return 1
+        const as = a.book.series?.trim()
+        const bs = b.book.series?.trim()
+        if (as && bs) return compareText(as, bs) || compareSeriesOrder(a, b)
+        if (as) return -1
+        if (bs) return 1
         return compareTitle(a, b)
       })
       break
     case 'progress':
       sorted.sort((a, b) => progressOf(b) - progressOf(a) || compareTitle(a, b))
       break
+    case 'unread':
+      sorted.sort((a, b) => progressOf(a) - progressOf(b) || compareTitle(a, b))
+      break
+    case 'size':
+      sorted.sort((a, b) => (b.book.fileSize ?? 0) - (a.book.fileSize ?? 0) || compareTitle(a, b))
+      break
+    case 'size-asc':
+      sorted.sort((a, b) => (a.book.fileSize ?? 0) - (b.book.fileSize ?? 0) || compareTitle(a, b))
+      break
+    case 'format':
+      sorted.sort((a, b) => compareText(a.book.format, b.book.format) || compareTitle(a, b))
+      break
+    case 'random': {
+      const seed = options.seed ?? 1
+      sorted.sort((a, b) => shuffleKey(a.book.id, seed) - shuffleKey(b.book.id, seed) || compareText(a.book.id, b.book.id))
+      break
+    }
   }
   return sorted
 }
-
 /** Search → tag filter → sort, in that order. */
 export function arrangeLibrary(
   items: readonly LibraryItem[],
-  options: { query: string; tag: string | null; sort: LibrarySortMode },
+  options: { query: string; tag: string | null; sort: LibrarySortMode; /** Only used by the andom sort. */ seed?: number },
 ): LibraryItem[] {
-  return sortItems(filterByTag(filterByQuery(items, options.query), options.tag), options.sort)
+  return sortItems(filterByTag(filterByQuery(items, options.query), options.tag), options.sort, { seed: options.seed })
 }
 
 /** "Currently reading": started, not finished, most recently opened first. */

@@ -360,16 +360,22 @@ export async function clearSyncConfig(database: BoundlessDatabase): Promise<void
   await database.kv.delete(KV_KEYS.syncConfig)
 }
 
-/** Shallow-merge `patch` into the saved settings (reader defaults merge one level deeper). */
+/**
+ * Shallow-merge `patch` into the saved settings (reader defaults merge one level deeper).
+ * Read-and-write happen in one transaction, so two changes made at nearly the same moment (say a theme
+ * and a font picked back to back) both stick instead of the later one overwriting the earlier.
+ */
 export async function updateSettings(
   database: BoundlessDatabase,
   patch: Partial<Omit<AppSettings, 'reader'>> & { reader?: Partial<AppSettings['reader']> },
   now: number = Date.now(),
 ): Promise<AppSettings> {
-  const current = await loadSettings(database)
-  return saveSettings(
-    database,
-    { ...current, ...patch, reader: { ...current.reader, ...patch.reader } },
-    now,
-  )
+  return database.transaction('rw', database.kv, async () => {
+    const current = await loadSettings(database)
+    return saveSettings(
+      database,
+      { ...current, ...patch, reader: { ...current.reader, ...patch.reader } },
+      now,
+    )
+  })
 }

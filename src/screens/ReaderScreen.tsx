@@ -22,7 +22,9 @@ import type { TextPageInfo, TextReaderHandle } from '@/reader/TextReader'
 import TypographySheet from '@/reader/TypographySheet'
 import type { BookSource, SearchableBook } from '@/reader/types'
 import { useBookIndex } from '@/reader/useBookIndex'
+import { ensureFont, useInitialFontReady } from '@/reader/fonts'
 import { readerCssVars } from '@/reader/typography'
+import { readerThemeKind } from '@/theme/themes'
 
 // The reader engines are separate chunks: the library never downloads them.
 const TextReader = lazy(() => import('@/reader/TextReader'))
@@ -35,6 +37,15 @@ type Phase =
   | { status: 'error'; book: BookRecord; message: string }
   | { status: 'ready'; book: BookRecord; source: BookSource; state: ReadingState }
 
+/**
+ * Saves a reader-setting change. A new font is loaded first, so the page layout is never measured with a stand-in
+ * font that is about to be swapped out (that would put the page count out and could shift your place).
+ */
+async function changeReaderSettings(patch: Partial<ReaderDefaults>): Promise<void> {
+  if (patch.fontFamily) await ensureFont(patch.fontFamily)
+  await updateSettings(db, { reader: patch })
+}
+
 /** Loads the book + its file + where you left off, then hands over to the reader. */
 export default function ReaderScreen() {
   const { bookId = '' } = useParams()
@@ -45,6 +56,8 @@ export default function ReaderScreen() {
 function ReaderLoader({ id }: { id: string }) {
   const [phase, setPhase] = useState<Phase>({ status: 'loading' })
   const settings = useLiveQuery(() => loadSettings(db), [])
+  // A bundled font is loaded before the first page is drawn, so pages are measured with the real font.
+  const fontReady = useInitialFontReady(settings?.reader.fontFamily)
 
   useEffect(() => {
     let cancelled = false
@@ -74,7 +87,7 @@ function ReaderLoader({ id }: { id: string }) {
     }
   }, [id])
 
-  if (phase.status === 'ready' && settings) {
+  if (phase.status === 'ready' && settings && fontReady) {
     return <ReaderSession book={phase.book} source={phase.source} state={phase.state} reader={settings.reader} />
   }
   if (phase.status === 'no-book') {
@@ -431,6 +444,7 @@ function ReaderSession({
     <div
       className="reader-root"
       data-reader-theme={reader.theme}
+      data-reader-kind={readerThemeKind(reader.theme)}
       style={readerCssVars(reader)}
       data-testid="reader-root"
     >
@@ -536,7 +550,7 @@ function ReaderSession({
         <TypographySheet
           reader={reader}
           themeOnly={isPdf}
-          onChange={(patch) => void updateSettings(db, { reader: patch })}
+          onChange={(patch) => void changeReaderSettings(patch)}
           onClose={() => setSheet(null)}
         />
       )}

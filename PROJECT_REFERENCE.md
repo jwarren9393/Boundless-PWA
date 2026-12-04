@@ -4,7 +4,7 @@
 >
 > **Status and roadmap:** [`AGENTS.md`](AGENTS.md) · **User guide:** [`README.md`](README.md)
 >
-> **Last updated:** 2026-12-04 · **Version:** `1.1.0` (1.0.0 = baseline after Phase 5) · **Tests:** 508
+> **Last updated:** 2026-12-04 · **Version:** `1.2.0` (1.0.0 = baseline after Phase 5; 1.1.0 = mass delete / remove files; 1.2.0 = themes, fonts, sorts) · **Tests:** 702
 
 ---
 
@@ -30,8 +30,8 @@ Source: `docs/flutter-reference/{AGENTS,PROJECT_REFERENCE,README}.md`.
 
 | Flutter feature | PWA plan | Phase | Status |
 |-----------------|----------|-------|--------|
-| App shell, light/dark/system theme | Responsive shell + CSS-variable themes | 1 | ✅ done |
-| Reader defaults (font 12–32, line height 1.2–2.4, light/sepia/dark) | `AppSettings.reader`, Settings screen | 1 | ✅ stored + editable; applied by the reader (+ font family, margins) |
+| App shell, light/dark/system theme | Responsive shell + CSS-variable themes | 1 | ✅ done (post-1.1: 9 colour schemes + System) |
+| Reader defaults (font 12–32, line height 1.2–2.4, 11 reader themes, 15 fonts) | `AppSettings.reader`, Settings screen | 1 | ✅ stored + editable; applied by the reader (+ font family, margins) |
 | Library browse (cards, progress, tags, series) | `LibraryScreen` | 1 (basic) / 3 (full) | ✅ done |
 | Local persistence (Hive `books_box`, `settings_box`) | Dexie tables | 1 | ✅ done |
 | Metadata export / backup (was Flutter "next" item #3) | JSON export/import, merge/replace | 1 | ✅ done |
@@ -42,7 +42,7 @@ Source: `docs/flutter-reference/{AGENTS,PROJECT_REFERENCE,README}.md`.
 | Bookmarks | Character-offset bookmarks (richer than Flutter's chapter-only) | 2 | ✅ done |
 | In-book search with snippets + jump | Search across chapters | 2 | ✅ done |
 | Batch import (files / folder, `Author/Series/Title` paths, Calibre series, duplicate skip, progress UI) | File picker + folder picker + drag-drop; content-hash ids | 3 | ✅ done |
-| Library search, sort (recent/title/author/progress), tags/collections, view modes (grid/compact/list/bookshelf) | Same behaviours | 3 | ✅ done |
+| Library search, 15 sort orders (activity, progress, names, files, shuffle), tags/collections, view modes (grid/compact/list/bookshelf) | Same behaviours | 3 | ✅ done |
 | Author → Series bookshelf with `#N` badges, series ordering | Same | 3 | ✅ done |
 | Currently reading shelf, mark unread, delete | Same | 3 | ✅ done |
 | Delete many books (select mode, per-author/series select, confirm + progress) | `LibraryScreen` + `BulkDeleteDialog` | post-1.0 | ✅ done (new in the web app) |
@@ -51,7 +51,7 @@ Source: `docs/flutter-reference/{AGENTS,PROJECT_REFERENCE,README}.md`.
 | Offline dictionary (select → Look up, nested lookups, typed lookup) | Installable NDJSON pack in IndexedDB (converted from the Flutter SQLite file) | 3 | ✅ done |
 | Series glossaries (Tolkien, ASOIAF, Cosmere, WoT bundled `.json.gz`; custom JSON import; checked before dictionary) | Decode gzip in-browser, store terms in IndexedDB | 3 | ✅ done |
 | Windows keyboard shortcuts (Flutter roadmap #5) | Keyboard shortcuts | 5 | ⬜ |
-| Custom fonts (Flutter roadmap #4) | Font family choices in reader (serif / book / sans / mono); imported fonts optional | 2 / 5 | 🟡 built-in choices done |
+| Custom fonts (Flutter roadmap #4) | Font family choices in reader (serif / book / sans / mono); imported fonts optional | 2 / 5 | ✅ 4 system + 11 bundled fonts done; importing your own font files not built |
 
 ### Dropped (do not port)
 
@@ -121,7 +121,7 @@ Blob (bookFiles) ─ openBook ─┬─ openTxt  → TextBookSource ┐
 - **Overlay:** `ReaderChrome` bars are `position: fixed`, animate only `transform`/`opacity`, and are `inert` when hidden. The text frame does not depend on them (a test reads `index.css` to guard this).
 - **Progress:** `useBookIndex` measures chapter lengths in the background (idle-yielding) so the slider/percentage become exact; until then progress is estimated.
 - **Search:** literal, case-insensitive, whitespace-flexible; chapter by chapter with yields; abortable; results carry snippets. Jump highlights the hit with the CSS Custom Highlight API.
-- **PDF:** pdf.js renders one page at a time to a canvas; outline → page index; text extracted per page for search. Dark theme uses a CSS filter on the canvas.
+- **PDF:** pdf.js renders one page at a time to a canvas; outline → page index; text extracted per page for search. Dark reader themes (`data-reader-kind="dark"`) invert the canvas with a CSS filter; tinted "paper" themes (sepia, sage, mist, blush) multiply it with the paper colour.
 
 ### Library import & views (Phase 3)
 
@@ -140,7 +140,7 @@ picker / folder / drop ─▶ folderImport.ts ─▶ ImportCandidate[] {file, re
 - **Metadata (`library/metadata.ts`):** embedded (EPUB OPF incl. Calibre series / PDF info) ?? folder path (`Author/Series/Title`, `Standalone` folders = no series) ?? file name (`Title - Author`, `01 - Title - Author`, `01 - Title`, `2.5 - Title`). A trailing "author" in the file name that doesn't match a known author stays in the title.
 - **Folder sources:** File System Access API (`showDirectoryPicker`, recursive, hidden names skipped) where available; `<input webkitdirectory>` fallback (`webkitRelativePath` minus the first segment); drag-and-drop uses `webkitGetAsEntry` (must be read synchronously in the `drop` handler; `readEntries` is looped until empty).
 - **Covers:** EPUB cover search order: `cover-image` property → `<meta name="cover">` → `<guide>` cover → an image named "cover" → first picture on the first page. PDF: page 1 rendered to a JPEG. `makeCoverThumbnail` shrinks to ≤ 360 px wide and never throws (falls back to the original).
-- **Library logic (`shelves.ts`, pure):** search needs every typed word to match title/author/series; sorts recent (last opened, then newest added) / title (natural order) / author (none last) / progress, ties by title; Currently reading = 0 < progress < 1; bookshelf = Author A→Z (unknown last) → Series A→Z (`Standalone` last) → books by `seriesIndex` (numbered before unnumbered).
+- **Library logic (`shelves.ts`, pure):** search needs every typed word to match title/author/series; 15 sorts (`LIBRARY_SORT_MODES`; labels + menu sections in `sortModes.ts`): recent (last opened, then newest added), stale (never opened first, then longest ago), added / added-oldest, progress (most read first) / unread (least first), title / title-desc (natural order, **ignoring a leading The/A/An**), author (as typed, none last) / surname (`surnameSortKey`: first author, Last-First kept, Jr./III ignored), series (name, then book order, no series last), size / size-asc, format, random (seeded shuffle; `seed` is a Library-screen state with a "Shuffle again" button); ties by title; Currently reading = 0 < progress < 1; bookshelf = Author A→Z (unknown last) → Series A→Z (`Standalone` last) → books by `seriesIndex` (numbered before unnumbered).
 - **Actions (`BookActionsDialog`):** open, edit details (`updateBookDetails`), collections (`setBookTags` / `normalizeTags`), mark unread (`markBookUnread`: resets position/progress/last-opened, keeps bookmarks), delete (`deleteBook`: tombstone + removes file/cover/state).
 - **Select mode / mass delete:** `LibraryScreen` holds `selecting` + a `Set` of ticked ids; `BookViews` take an optional `selection` (`SelectionControls`) — tapping a book toggles it (links become `role="checkbox"`), the ⋯ menu is replaced by a tick, and the Shelves view adds per-author / per-series "Select all". The sticky toolbar offers *Select all N* (everything `arranged` by the current search/collection, not only the rendered page), *Clear*, *Delete…*, *Done*; Esc also leaves select mode. `BulkDeleteDialog` gets a snapshot of the ticked books, lists the first six, warns when `isSyncReady(config)` (the deletion is carried to other devices by tombstones), asks for an "I understand" tick from 10 books up, then calls `deleteBooks` (batches of 25 in one transaction each, pause between batches, progress callback). Ticked books hidden by a later search are still counted ("N hidden by the search or filter").
 - **Remove files only:** the same toolbar's *Remove files…* opens `RemoveFilesDialog` (snapshot of the ticked books; only those with `hasFile` are counted, the rest are skipped and mentioned; no extra tick because it is reversible). It calls `removeBookFiles` (`repo.ts`): per batch of 25, `bulkGet` the file rows to add up `blob.size`, then `bulkDelete` them — **only** `bookFiles`, so the book, cover, reading state and tags stay, no tombstone is written and `updatedAt` is not bumped (nothing syncs; other devices are untouched). The notice after says how many files and how much space were freed. Re-adding the same file goes through the importer's "reattached" path. `formatBytes` is shared with Settings.
@@ -194,7 +194,7 @@ syncNow (single-flight, │ runSync                                      │    
 - **Error boundaries** (`components/ErrorBoundary.tsx`): `scope="app"` (whole page, wraps the router in `main.tsx` and the reader route) and `RouteBoundary` (inside `Layout`, so the nav keeps working; clears itself when the route changes). The fallback logs to the console only, offers *Try again* / *Back to library* / *Reload*, and adds a hint for a failed code-chunk download (typical after an update).
 - **Big libraries** (`library/useProgressiveCount.ts`, `shelves.leadingAuthors`): the library renders 96 items at a time; an `IntersectionObserver` sentinel (re-created after every page) plus a "Show more" button add the next page. The Shelves view pages by *whole authors* so "N books" counts stay true. Changing the search/tag/sort/view resets to page 1. Measured with 3,000 books: DOM nodes 46k → ~3k.
 - **Keyboard shortcuts** (`src/shortcuts.ts` is the single list, shown in Settings and the reader's `?` sheet). Reader additions: `]` `[` chapters, `+` `-` text size, `F` fullscreen, `?`. Library: `/` focuses search, `Esc` clears it.
-- **Accessibility**: skip link, `<nav aria-label="Main">`, `main#main` (focused on route change), per-route `document.title`, `Sheet` moves focus inside when opened (`Modal` already did), `prefers-reduced-motion` respected, and `src/theme/contrast.test.ts` reads `index.css` and requires ≥ 4.5:1 for the text/background/accent pairs in all five themes (this caught and fixed four low-contrast tokens: light `--muted`, light `--accent`, reader-light `--accent`, sepia `--muted`).
+- **Accessibility**: skip link, `<nav aria-label="Main">`, `main#main` (focused on route change), per-route `document.title`, `Sheet` moves focus inside when opened (`Modal` already did), `prefers-reduced-motion` respected, and `src/theme/contrast.test.ts` reads `index.css` and requires ≥ 4.5:1 for the text/background/accent pairs in all 19 palettes (9 app + 11 reader themes, minus the shared names) (this caught and fixed four low-contrast tokens: light `--muted`, light `--accent`, reader-light `--accent`, sepia `--muted`).
 - **Hosting**: the live app is served by the GitHub-linked Worker `boundless` (`https://boundless.jakwanwwarren.workers.dev`). `public/_headers` holds the Cloudflare Pages cache rules; confirm they apply on the Worker host. Guide: `docs/deploy-cloudflare-pages.md`. `public/_headers` = no-cache for `index.html`, `sw.js`, the manifest; immutable for `/assets/*`. Guide: `docs/deploy-cloudflare-pages.md`. Owner checklist: `docs/testing-checklist.md`.
 - **Verified by hand (Chrome, production build, `npm run preview`)**: service worker registered/active/controlling; 26 precache entries all present in Cache Storage; `Page.getInstallabilityErrors` empty and manifest has no errors; with the preview server **stopped**, a hard load of `/settings/sync` rendered from cache (offline start); rebuilt as a new version → banner appeared → *Restart now* → new version active, banner gone. **Not verifiable here:** the Android install flow and the real `beforeinstallprompt` UI (this PC's embedded browser doesn't fire it).
 
@@ -228,9 +228,9 @@ BookRecord   { id, title, author?, series?, seriesIndex?, format: 'epub'|'txt'|'
 ReadingState { bookId, chapterIndex, charOffset, progress 0..1, lastOpenedAt?, bookmarks[], updatedAt }
 Bookmark     { id, chapterIndex, charOffset, label?, createdAt }
 Tombstone    { bookId, deletedAt }
-AppSettings  { themeMode: system|light|dark, libraryViewMode, librarySortMode,
-               reader: { fontSize 12–32, lineHeight 1.2–2.4, theme: light|sepia|dark,
-                         fontFamily: serif|palatino|sans|mono, margin: narrow|normal|wide } }
+AppSettings  { themeMode: system|light|dark|mist|sakura|midnight|forest|slate|plum|amoled, libraryViewMode, librarySortMode (15 values, see §Library logic),
+               reader: { fontSize 12–32, lineHeight 1.2–2.4, theme: light|sepia|sage|mist|blush|dark|dusk|midnight|forest|amoled|terminal,
+                         fontFamily: serif|palatino|sans|mono (system) | literata|merriweather|lora|garamond|sourceserif|crimson|inter|courier|atkinson|lexend|dyslexic (bundled), margin: narrow|normal|wide } }
 ```
 
 **Reading position:** `chapterIndex` + `charOffset` for EPUB/TXT (offset into the chapter's text, where blocks are joined by `\n`). For PDF, `chapterIndex` is the 0-based page and `charOffset` is 0. Bookmarks use the same pair (`addBookmark` / `removeBookmark` in `repo.ts` are single transactions; `saveReadingPosition` is a transaction too so a save can't race a bookmark add).
@@ -295,7 +295,8 @@ Boundless-PWA/
 └── src/
     ├── main.tsx  App.tsx  index.css  appInfo.ts  shortcuts.ts
     ├── pwa/       updates · install · UpdateBanner · StorageNudge · AppCard    # Phase 5 install / update / storage
-    ├── theme/     contrast.test.ts                      # colour-contrast guard
+    ├── theme/     themes.ts                             # theme names + reader theme kinds (colours live in index.css)
+    │              contrast.test.ts                      # colour-contrast guard for every palette
     ├── models/    book.ts · settings.ts            # types, normalizeTags, normalizeSettings
     ├── db/        boundlessDb.ts · schema.ts · repo.ts   # Dexie class, row types + kv keys, DB operations
     ├── library/   snapshot.ts · merge.ts                         # snapshot read/apply, merge
@@ -324,13 +325,13 @@ Boundless-PWA/
 
 ## 6. Theming
 
-CSS variables in `src/index.css` (`:root[data-theme='light'|'dark']`) mapped to Tailwind tokens with `@theme inline` — use `bg-bg`, `bg-surface`, `bg-panel`, `border-border`, `text-text`, `text-muted`, `text-accent`, `text-danger`. `useTheme` sets `data-theme` (resolving "system" via `prefers-color-scheme`) and mirrors the choice to `localStorage['boundless-theme']` so the inline script in `index.html` applies it before first paint. Reader themes (light/sepia/dark) are separate: `.reader-root[data-reader-theme]` re-declares the same colour tokens, so everything inside the reader (including its sheets) follows the reader theme. Typography reaches the reader as CSS variables (`--reader-fs`, `--reader-lh`, `--reader-ff`, `--reader-pad-x`, `--reader-max-em`).
+CSS variables in `src/index.css` (one `[data-theme='…']` block per app theme: light, dark, mist, sakura, midnight, forest, slate, plum, amoled; `:root` = light) mapped to Tailwind tokens with `@theme inline` — use `bg-bg`, `bg-surface`, `bg-panel`, `border-border`, `text-text`, `text-muted`, `text-accent`, `text-danger`. `useTheme` sets `data-theme` (resolving "system" via `prefers-color-scheme`) and mirrors the choice to `localStorage['boundless-theme']` so the inline script in `index.html` applies it before first paint. The selectors deliberately have no `:root` in front, so `ThemePicker` swatches carry the same attribute and show the real colours. `useTheme` also sets the `theme-color` meta from the theme's own `--bg`. Reader themes (11: light, sepia, sage, mist, blush, dark, dusk, midnight, forest, amoled, terminal) are separate: `[data-reader-theme]` re-declares the same colour tokens (the reader root also gets `data-reader-kind` = `light`/`tinted`/`dark` for PDF pages), so everything inside the reader (including its sheets) follows the reader theme. **Fonts:** `reader/typography.ts` lists 15 fonts (4 system stacks + 11 bundled `@fontsource/*` families, Latin 400/700); `reader/fonts.ts` loads a bundled font on demand (dynamic import of its stylesheet + `document.fonts.load`), `FontPicker` and Settings show them, and the reader waits for the font before first draw / before saving a font change. Typography reaches the reader as CSS variables (`--reader-fs`, `--reader-lh`, `--reader-ff`, `--reader-pad-x`, `--reader-max-em`).
 
 ## 7. PWA configuration
 
-`vite.config.ts` → `VitePWA`: `registerType: 'prompt'` (new versions wait for the owner — see Phase 5 above), `clientsClaim`, `cleanupOutdatedCaches`, manifest `lang: 'en'`, manifest (standalone, `#17120a` theme colour, 192/512 + maskable icons), Workbox precache of built assets with `navigateFallback: '/index.html'`. Precache includes `.mjs` (the pdf.js worker) and allows files up to 3 MB, so PDFs work offline. It also precaches `glossaries/*.json.gz` (≈ 8 MB, the built-in series glossaries) so they can be installed offline. The dev service worker is **off**; test installability/offline/updates with `npm run build && npm run preview` (Phase 5 verified this in Chrome; real Android still to be tried by the owner).
+`vite.config.ts` → `VitePWA`: `registerType: 'prompt'` (new versions wait for the owner — see Phase 5 above), `clientsClaim`, `cleanupOutdatedCaches`, manifest `lang: 'en'`, manifest (standalone, `#17120a` theme colour, 192/512 + maskable icons), Workbox precache of built assets with `navigateFallback: '/index.html'`. Precache (70 entries: the bundled font files and their tiny stylesheets are in it, ≈ 0.7 MB) includes `.mjs` (the pdf.js worker) and allows files up to 3 MB, so PDFs work offline. It also precaches `glossaries/*.json.gz` (≈ 8 MB, the built-in series glossaries) so they can be installed offline. The dev service worker is **off**; test installability/offline/updates with `npm run build && npm run preview` (Phase 5 verified this in Chrome; real Android still to be tried by the owner).
 
-## 8. Tests (508)
+## 8. Tests (702)
 
 | File | Covers |
 |------|--------|
@@ -358,7 +359,15 @@ CSS variables in `src/index.css` (`:root[data-theme='light'|'dark']`) mapped to 
 | `src/library/importer.test.ts` (16) | Hashing, add / re-attach / duplicate / unsupported / error statuses, folder metadata, **cover stored + restored on re-attach**, batches (counts, progress, duplicates across folders, cancel) |
 | `src/library/metadata.test.ts` (19) | Supported formats, file-name patterns (`01 - Title - Author`, decimals, years), path metadata, resolve precedence, `Dune - Messiah` subtitle rule, `#N` formatting |
 | `src/library/folderImport.test.ts` (8) | File inputs, `webkitdirectory` paths, hidden files, File System Access walk, chunked `readEntries` drag-drop |
-| `src/library/shelves.test.ts` (16) | Search, tags, all four sorts, arrange pipeline, Currently reading, series ordering, Author→Series grouping |
+| `src/library/shelves.test.ts` (27) | Search, tags, all 15 sorts (articles ignored in titles, surname keys, series, size, format, stale, unread, seeded shuffle), arrange pipeline, Currently reading, series ordering, Author→Series grouping |
+| `src/library/sortModes.test.ts` (2) | Every sort mode has a distinct label and sits in exactly one menu section |
+| `src/models/settingsChoices.test.ts` (4) | Every theme / reader theme / font / sort id survives `normalizeSettings`, unknown names fall back to defaults, old ids still valid, no duplicates |
+| `src/reader/fonts.test.tsx` (7) | Font list covers every `ReaderFont` once, bundled stacks keep a fallback, system fonts ready at once, every bundled font's files load (import paths exist), initial-font gate is sticky |
+| `src/reader/pickers.test.tsx` (7) | `ThemePicker` (swatch attributes, system option, clicks), `FontPicker` (groups, own-font names, notes), Appearance sheet offers all themes/fonts |
+| `src/hooks/useTheme.test.tsx` (3) | Each theme lands on `<html data-theme>` and in localStorage, `system` follows the device, browser bar colour from `--bg` |
+| `src/screens/LibraryScreen.sort.test.tsx` (3) | Sort menu lists all modes in sections, re-sorting and remembering, Shuffle + "Shuffle again" |
+| `src/screens/SettingsScreen.appearance.test.tsx` (2) | Swatches for all themes and fonts; choices are saved and the preview follows |
+| `src/db/updateSettings.test.ts` (2) | Concurrent settings changes all stick (transaction), reader fields merge one level deep |
 | `src/library/BookViews.test.tsx` (7) | Grid / compact / list / bookshelf rendering, `#N` badges, missing-file label, menu + mark-unread callbacks |
 | `src/dictionary/normalize.test.ts` (10) | Phrase/word normalisation, look-up candidates, word-at-offset |
 | `src/dictionary/glossaries.test.ts` (17) | Pack parsing, gzip helper, install/enable/remove/opt-out, **auto-seeding rules**, and the four real bundled `.json.gz` files decode + parse |
@@ -373,7 +382,7 @@ CSS variables in `src/index.css` (`:root[data-theme='light'|'dark']`) mapped to 
 | `src/reader/sheets.test.tsx` (13) | Contents/bookmarks sheet, search sheet (incl. "Searching…" vs "No matches"), appearance sheet |
 | `src/reader/TextReader.test.tsx` (12) | Page turns, section crossing (incl. going back), resize keeps anchor, jump, link navigation (happy-dom with stubbed layout) |
 
-| `src/theme/contrast.test.ts` (51) | WCAG contrast (≥ 4.5:1) of the real `index.css` tokens in both app themes and all three reader themes |
+| `src/theme/contrast.test.ts` (204) | WCAG contrast (≥ 4.5:1) of the real `index.css` tokens in all 9 app themes and all 11 reader themes; every theme has a name; palettes are distinct; reader "dark" kind matches a dark page |
 | `src/library/progressive.test.tsx` (10) | `useProgressiveCount` (page size, show more, reset on a new search but not on list changes), `leadingAuthors`, 5,000-book search/sort/group speed guard |
 | `src/dev/demoData.test.ts` (2) | Bulk test-book generator; add/remove leaves the demo books alone |
 | `src/components/ErrorBoundary.test.tsx` (6) | Fallback UI, Try again, chunk-load hint, `resetKey`, route change clears a crash while the nav keeps working |
@@ -406,6 +415,7 @@ Dev: `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `vite-p
 | 2026-12-04 | **Mass delete:** Library **Select** mode (tick books, *Select all N* for the current search/collection, per-author and per-series *Select all* in Shelves), `BulkDeleteDialog` (preview, sync warning, "I understand" tick from 10 books, progress), `deleteBooks` in `repo.ts` (batches of 25, tombstones); 28 tests added (495 total). Checked in Chrome on a throwaway origin: 3,004 test books cleared in ~19 s, database left with 0 books/files/covers/state and 3,004 tombstones | Owner could only delete one book at a time |
 | 2026-12-04 | **Import visibility:** the import progress panel shows the current step (reading / checking / opening + cover / saving) with a live seconds counter (`ImportStep`, `onStep`, `ImportProgress.step/startedAt`); import state moved from the Library screen into a shared store in `useImporter.ts` (progress survives leaving the screen; a second import cannot start on top; an unexpected throw ends "running"); 5 tests added (467 total) | Phone import stalled on a fresh Chrome install and the Library went blank; the step readout pins the stall next time |
 | 2026-12-04 | **Post-1.0 tweak: Android install help:** Brave on Android only creates a home-screen shortcut (no WebAPK minting), so `installHelp` now tells Android users to use Chrome for an app-drawer install; 1 assertion added | Owner's Brave phone/tablet install. Browser limitation, documented in brave-browser#7357 |
+| 2026-12-04 | **Version 1.2.0 — themes, fonts, sorts:** 9 app themes + System and 11 reader themes (palettes only in `index.css`, `ThemePicker` swatches, `themes.ts` names); 11 bundled fonts + `FontPicker` + `fonts.ts` loader (reader waits for the font; `TextReader` re-measures on late font loads); Settings gets theme/font pickers and a live preview; 15 library sorts (`sortModes.ts`, `shelves.ts`) incl. shuffle, surname, series, file size, stale, unread; title sorts ignore The/A/An; `updateSettings` made atomic; 194 tests added (702 total). Checked in Chrome on a throwaway origin: all swatches paint with their palettes, all 22 font files load, a TXT book re-flows when the font and theme change (place kept), the sort menu and shuffle work | Owner asked for more themes, fonts and sorting |
 | 2026-12-04 | **Version 1.1.0:** adds **Remove files…** (free space on this device, keep books/progress/bookmarks, nothing synced) via `removeBookFiles` + `RemoveFilesDialog`; shared `formatBytes`; the reader's "file not on this device" message mentions it; 13 tests (508 total); bundles the earlier mass delete and the live import step readout (shared import store). Checked in Chrome on a throwaway origin: 2 of 4 books' files removed, notice "freed 4.0 MB", 2 books show "File missing", books/tombstones unchanged | Owner asked for it after mass delete |
 | 2026-12-04 | **Version 1.0.0:** baseline after the owner's testing (phone, desktop, tablet; sync across all three). `package.json` and `package-lock.json` bumped; `APP_VERSION` flows to Settings and backups | Owner's request: a stable starting point before tweaks |
 | 2026-12-03 | **Sync wrong-address check:** a Worker address that is really the app's own address (its web page answers 200) was shown as "Connected" and then failed with an ETag error. `ping` now requires the Worker's JSON reply and both messages name the address problem; 3 tests added (462 total) |

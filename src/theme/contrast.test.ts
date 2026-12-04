@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { READER_THEMES, THEME_MODES } from '@/models/settings'
+import { APP_THEME_LABELS, READER_THEME_INFO } from './themes'
 
 /**
  * Accessibility guard: the colour tokens in index.css must keep readable contrast
@@ -33,12 +35,11 @@ export function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 
+// Every theme the app offers (the lists in models/settings.ts), so a new theme cannot ship without a
+// palette in index.css or with unreadable colours. `system` has no palette of its own.
 const THEMES = [
-  ":root[data-theme='light']",
-  ":root[data-theme='dark']",
-  ".reader-root[data-reader-theme='light']",
-  ".reader-root[data-reader-theme='sepia']",
-  ".reader-root[data-reader-theme='dark']",
+  ...THEME_MODES.filter((m) => m !== 'system').map((m) => `[data-theme='${m}']`),
+  ...READER_THEMES.map((t) => `[data-reader-theme='${t}']`),
 ]
 
 describe('contrast helper', () => {
@@ -70,5 +71,27 @@ describe.each(THEMES)('colours in %s', (selector) => {
   ])('%s on %s is at least 4.5:1', (fg, bg) => {
     const ratio = contrast(t[fg], t[bg])
     expect(ratio, `${fg} ${t[fg]} on ${bg} ${t[bg]} = ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('theme names (src/theme/themes.ts)', () => {
+  it('names every app theme and every reader theme, and nothing else', () => {
+    expect(Object.keys(APP_THEME_LABELS).sort()).toEqual([...THEME_MODES].sort())
+    expect(Object.keys(READER_THEME_INFO).sort()).toEqual([...READER_THEMES].sort())
+  })
+
+  it('gives every palette its own background, so no two themes look identical', () => {
+    const appBgs = THEME_MODES.filter((m) => m !== 'system').map((m) => block(`[data-theme='${m}']`).bg)
+    const readerBgs = READER_THEMES.map((t) => block(`[data-reader-theme='${t}']`).bg)
+    expect(new Set(appBgs).size).toBe(appBgs.length)
+    expect(new Set(readerBgs).size).toBe(readerBgs.length)
+  })
+
+  it('marks a reader theme "dark" exactly when its page is dark (PDF pages are inverted for those)', () => {
+    for (const theme of READER_THEMES) {
+      const lum = luminance(block(`[data-reader-theme='${theme}']`).bg)
+      const kind = READER_THEME_INFO[theme].kind
+      expect(kind === 'dark', `${theme}: luminance ${lum.toFixed(3)}, kind ${kind}`).toBe(lum < 0.2)
+    }
   })
 })

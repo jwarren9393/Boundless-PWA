@@ -1,18 +1,127 @@
 /** App-wide settings. Exported in backups; sync credentials are NOT part of this. */
 
-export type ThemeMode = 'system' | 'light' | 'dark'
-export type ReaderTheme = 'light' | 'sepia' | 'dark'
-export type ReaderFont = 'serif' | 'palatino' | 'sans' | 'mono'
+/** The app's own colours. `system` follows the device (light or dark); the rest are fixed palettes. */
+export type ThemeMode =
+  | 'system'
+  | 'light'
+  | 'dark'
+  | 'mist'
+  | 'sakura'
+  | 'midnight'
+  | 'forest'
+  | 'slate'
+  | 'plum'
+  | 'amoled'
+/** The reader's page colours (can differ from the app theme). */
+export type ReaderTheme =
+  | 'light'
+  | 'sepia'
+  | 'sage'
+  | 'mist'
+  | 'blush'
+  | 'dark'
+  | 'dusk'
+  | 'midnight'
+  | 'forest'
+  | 'amoled'
+  | 'terminal'
+/** Reader fonts. The first four are system fonts; the rest are bundled with the app (work offline). */
+export type ReaderFont =
+  | 'serif'
+  | 'palatino'
+  | 'sans'
+  | 'mono'
+  | 'literata'
+  | 'merriweather'
+  | 'lora'
+  | 'garamond'
+  | 'sourceserif'
+  | 'crimson'
+  | 'inter'
+  | 'courier'
+  | 'atkinson'
+  | 'lexend'
+  | 'dyslexic'
 export type ReaderMargin = 'narrow' | 'normal' | 'wide'
 export type LibraryViewMode = 'grid' | 'compact' | 'list' | 'bookshelf'
-export type LibrarySortMode = 'recent' | 'title' | 'author' | 'progress'
+export type LibrarySortMode =
+  | 'recent'
+  | 'stale'
+  | 'added'
+  | 'added-oldest'
+  | 'progress'
+  | 'unread'
+  | 'title'
+  | 'title-desc'
+  | 'author'
+  | 'surname'
+  | 'series'
+  | 'size'
+  | 'size-asc'
+  | 'format'
+  | 'random'
 
-export const THEME_MODES: readonly ThemeMode[] = ['system', 'light', 'dark']
-export const READER_THEMES: readonly ReaderTheme[] = ['light', 'sepia', 'dark']
-export const READER_FONTS: readonly ReaderFont[] = ['serif', 'palatino', 'sans', 'mono']
+export const THEME_MODES: readonly ThemeMode[] = [
+  'system',
+  'light',
+  'dark',
+  'mist',
+  'sakura',
+  'midnight',
+  'forest',
+  'slate',
+  'plum',
+  'amoled',
+]
+export const READER_THEMES: readonly ReaderTheme[] = [
+  'light',
+  'sepia',
+  'sage',
+  'mist',
+  'blush',
+  'dark',
+  'dusk',
+  'midnight',
+  'forest',
+  'amoled',
+  'terminal',
+]
+export const READER_FONTS: readonly ReaderFont[] = [
+  'serif',
+  'palatino',
+  'sans',
+  'mono',
+  'literata',
+  'merriweather',
+  'lora',
+  'garamond',
+  'sourceserif',
+  'crimson',
+  'inter',
+  'courier',
+  'atkinson',
+  'lexend',
+  'dyslexic',
+]
 export const READER_MARGINS: readonly ReaderMargin[] = ['narrow', 'normal', 'wide']
 export const LIBRARY_VIEW_MODES: readonly LibraryViewMode[] = ['grid', 'compact', 'list', 'bookshelf']
-export const LIBRARY_SORT_MODES: readonly LibrarySortMode[] = ['recent', 'title', 'author', 'progress']
+export const LIBRARY_SORT_MODES: readonly LibrarySortMode[] = [
+  'recent',
+  'stale',
+  'added',
+  'added-oldest',
+  'progress',
+  'unread',
+  'title',
+  'title-desc',
+  'author',
+  'surname',
+  'series',
+  'size',
+  'size-asc',
+  'format',
+  'random',
+]
 
 export const FONT_SIZE_RANGE = { min: 12, max: 32, step: 1 } as const
 export const LINE_HEIGHT_RANGE = { min: 1.2, max: 2.4, step: 0.1 } as const

@@ -1,20 +1,19 @@
 import { SegmentedControl } from '@/components/ui'
+import ThemePicker from '@/components/ThemePicker'
 import {
   FONT_SIZE_RANGE,
   LINE_HEIGHT_RANGE,
+  READER_THEMES,
   type ReaderDefaults,
-  type ReaderFont,
   type ReaderMargin,
   type ReaderTheme,
 } from '@/models/settings'
-import { FONT_CHOICES, MARGIN_CHOICES } from './typography'
+import { READER_THEME_INFO } from '@/theme/themes'
+import FontPicker from './FontPicker'
+import { MARGIN_CHOICES } from './typography'
 import Sheet from './Sheet'
 
-const THEMES: { id: ReaderTheme; label: string; swatch: string; ink: string }[] = [
-  { id: 'light', label: 'Light', swatch: '#ffffff', ink: '#1d1c1a' },
-  { id: 'sepia', label: 'Sepia', swatch: '#f4ecd8', ink: '#3b2f1e' },
-  { id: 'dark', label: 'Dark', swatch: '#121110', ink: '#d9d4c7' },
-]
+const THEME_OPTIONS = READER_THEMES.map((id) => ({ id, label: READER_THEME_INFO[id].label }))
 
 interface Props {
   reader: ReaderDefaults
@@ -33,23 +32,14 @@ export default function TypographySheet({ reader, themeOnly = false, onChange, o
       <div className="space-y-5 p-4">
         <div>
           <div className="mb-2 text-sm font-medium">Theme</div>
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Reader theme">
-            {THEMES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="radio"
-                aria-checked={reader.theme === t.id}
-                onClick={() => onChange({ theme: t.id })}
-                className={`rounded-lg border-2 px-3 py-2.5 text-sm font-medium ${
-                  reader.theme === t.id ? 'border-accent' : 'border-border'
-                }`}
-                style={{ background: t.swatch, color: t.ink }}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <ThemePicker<ReaderTheme>
+            label="Reader theme"
+            scope="reader"
+            options={THEME_OPTIONS}
+            value={reader.theme}
+            onChange={(theme) => onChange({ theme })}
+            columns="grid-cols-3"
+          />
         </div>
 
         {!themeOnly && (
@@ -110,23 +100,7 @@ export default function TypographySheet({ reader, themeOnly = false, onChange, o
 
             <div>
               <div className="mb-2 text-sm font-medium">Font</div>
-              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Font">
-                {FONT_CHOICES.map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={reader.fontFamily === f.id}
-                    onClick={() => onChange({ fontFamily: f.id as ReaderFont })}
-                    className={`rounded-lg border px-3 py-2 text-base ${
-                      reader.fontFamily === f.id ? 'border-accent bg-panel font-semibold text-accent' : 'border-border'
-                    }`}
-                    style={{ fontFamily: f.stack }}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
+              <FontPicker value={reader.fontFamily} onChange={(fontFamily) => onChange({ fontFamily })} />
             </div>
 
             <div className="flex items-center justify-between gap-3">

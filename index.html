@@ -15,8 +15,11 @@
       // (The real source of truth is IndexedDB; useTheme() keeps this key in sync.)
       try {
         var pref = localStorage.getItem('boundless-theme') || 'system'
-        var dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+        // "system" = plain light or dark by the device setting; anything else is a theme name (mist, midnight, ...).
+        // A garbled value just falls back to the default palette until the app starts and corrects it.
+        var theme = pref
+        if (pref === 'system') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        if (/^[a-z-]{2,20}$/.test(theme)) document.documentElement.dataset.theme = theme
       } catch (e) {}
     </script>
   </head>

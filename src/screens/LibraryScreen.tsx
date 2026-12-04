@@ -22,7 +22,8 @@ import { arrangeLibrary, collectTags, currentlyReading, leadingAuthors, type Lib
 import { useFileDrop } from '@/library/useFileDrop'
 import { useImporter } from '@/library/useImporter'
 import { useProgressiveCount } from '@/library/useProgressiveCount'
-import { LIBRARY_SORT_MODES, type LibrarySortMode, type LibraryViewMode } from '@/models/settings'
+import { SORT_GROUPS, SORT_LABELS } from '@/library/sortModes'
+import { type LibrarySortMode, type LibraryViewMode } from '@/models/settings'
 
 async function loadLibrary(): Promise<LibraryItem[]> {
   const [books, states, fileIds] = await Promise.all([
@@ -42,13 +43,6 @@ const VIEW_OPTIONS: { value: LibraryViewMode; label: string }[] = [
   { value: 'bookshelf', label: 'Shelves' },
 ]
 
-const SORT_LABELS: Record<LibrarySortMode, string> = {
-  recent: 'Recently opened',
-  title: 'Title',
-  author: 'Author',
-  progress: 'Progress',
-}
-
 export default function LibraryScreen() {
   const items = useLiveQuery(loadLibrary, [])
   const { settings, update } = useSettings()
@@ -57,6 +51,9 @@ export default function LibraryScreen() {
   const folderInput = useRef<HTMLInputElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
 
+  // The shuffle sort needs a seed: the same seed = the same order, a new seed (the dice button) reshuffles.
+  // Picked once per visit so "Shuffle" gives a fresh order each time you come back to the library.
+  const [shuffleSeed, setShuffleSeed] = useState(() => Math.floor(Math.random() * 2 ** 31))
   const [query, setQuery] = useState('')
   const [tag, setTag] = useState<string | null>(null)
   const [menuItem, setMenuItem] = useState<string | null>(null)
@@ -90,13 +87,13 @@ export default function LibraryScreen() {
   // If the collection you were filtering by disappears (last book removed from it), show everything again.
   const activeTag = tag && tags.some((t) => t.toLowerCase() === tag.toLowerCase()) ? tag : null
   const arranged = useMemo(
-    () => arrangeLibrary(all, { query, tag: activeTag, sort: settings.librarySortMode }),
-    [all, query, activeTag, settings.librarySortMode],
+    () => arrangeLibrary(all, { query, tag: activeTag, sort: settings.librarySortMode, seed: shuffleSeed }),
+    [all, query, activeTag, settings.librarySortMode, shuffleSeed],
   )
   // Show a long library a screenful at a time (3,000 cards at once makes search and view changes sluggish).
   const { count: shownCount, showMore, sentinel } = useProgressiveCount(
     arranged.length,
-    `${query}|${activeTag}|${settings.librarySortMode}|${settings.libraryViewMode}`,
+    `${query}|${activeTag}|${settings.librarySortMode}|${settings.libraryViewMode}|${shuffleSeed}`,
   )
   const shown = useMemo(() => {
     if (shownCount >= arranged.length) return arranged
@@ -306,18 +303,31 @@ export default function LibraryScreen() {
                 <span className="text-muted">Sort</span>
                 <select
                   value={settings.librarySortMode}
-                  onChange={(e) => void update({ librarySortMode: e.target.value as LibrarySortMode })}
+                  onChange={(e) => {
+                    const mode = e.target.value as LibrarySortMode
+                    if (mode === 'random') setShuffleSeed(Math.floor(Math.random() * 2 ** 31))
+                    void update({ librarySortMode: mode })
+                  }}
                   className="rounded-lg border border-border bg-surface px-2 py-2 text-sm"
                   disabled={settings.libraryViewMode === 'bookshelf'}
                   title={settings.libraryViewMode === 'bookshelf' ? 'Shelves are always Author → Series → book number' : undefined}
                 >
-                  {LIBRARY_SORT_MODES.map((m) => (
-                    <option key={m} value={m}>
-                      {SORT_LABELS[m]}
-                    </option>
+                  {SORT_GROUPS.map((group) => (
+                    <optgroup key={group.label} label={group.label}>
+                      {group.modes.map((m) => (
+                        <option key={m} value={m}>
+                          {SORT_LABELS[m]}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
               </label>
+              {settings.librarySortMode === 'random' && settings.libraryViewMode !== 'bookshelf' && (
+                <Button aria-label="Shuffle again" title="Shuffle again" onClick={() => setShuffleSeed(Math.floor(Math.random() * 2 ** 31))}>
+                  🎲 Shuffle again
+                </Button>
+              )}
               <SegmentedControl
                 label="Library view"
                 value={settings.libraryViewMode}

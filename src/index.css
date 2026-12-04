@@ -2,11 +2,14 @@
 
 /*
  * Theme tokens. Components use the Tailwind names (bg-surface, text-muted, ...)
- * and never hard-code colours, so light / dark switching is one attribute:
- * <html data-theme="dark">.
+ * and never hard-code colours, so switching theme is one attribute:
+ * <html data-theme="midnight">. The selectors have no `:root` in front on purpose: the theme pickers
+ * (Settings) put the same attribute on a small preview swatch so it shows the real colours.
+ * Every palette here is checked for readable contrast by src/theme/contrast.test.ts.
+ * The names live in src/theme/themes.ts.
  */
 :root,
-:root[data-theme='light'] {
+[data-theme='light'] {
   --bg: #f6f1e7;
   --surface: #fffdf8;
   --panel: #efe7d6;
@@ -19,7 +22,7 @@
   color-scheme: light;
 }
 
-:root[data-theme='dark'] {
+[data-theme='dark'] {
   --bg: #0f0c07;
   --surface: #17120a;
   --panel: #211a0f;
@@ -29,6 +32,104 @@
   --accent: #d4a52a;
   --accent-contrast: #17120a;
   --danger: #e0715f;
+  color-scheme: dark;
+}
+
+/* Mist — cool grey-blue, light */
+[data-theme='mist'] {
+  --bg: #e9eef5;
+  --surface: #f6f8fc;
+  --panel: #dbe3ef;
+  --border: #c2cddd;
+  --text: #1a2230;
+  --muted: #536075;
+  --accent: #2457a8;
+  --accent-contrast: #f6f8fc;
+  --danger: #b3392e;
+  color-scheme: light;
+}
+
+/* Sakura — soft blush pink, light */
+[data-theme='sakura'] {
+  --bg: #f8ecee;
+  --surface: #fff8f9;
+  --panel: #f0dadd;
+  --border: #dcc0c4;
+  --text: #2e1d20;
+  --muted: #735659;
+  --accent: #9a3463;
+  --accent-contrast: #fff8f9;
+  --danger: #b53a1f;
+  color-scheme: light;
+}
+
+/* Midnight — deep navy, dark */
+[data-theme='midnight'] {
+  --bg: #0b1020;
+  --surface: #121a2e;
+  --panel: #1a2542;
+  --border: #2a3860;
+  --text: #e0e7f5;
+  --muted: #98a6c8;
+  --accent: #6aa1ff;
+  --accent-contrast: #0b1020;
+  --danger: #ff8b80;
+  color-scheme: dark;
+}
+
+/* Forest — deep green, dark */
+[data-theme='forest'] {
+  --bg: #0b1712;
+  --surface: #112219;
+  --panel: #183024;
+  --border: #29493a;
+  --text: #dcebe1;
+  --muted: #98b5a4;
+  --accent: #7fd18f;
+  --accent-contrast: #0b1712;
+  --danger: #ff9487;
+  color-scheme: dark;
+}
+
+/* Slate — neutral cool grey, dark */
+[data-theme='slate'] {
+  --bg: #1c2128;
+  --surface: #242a33;
+  --panel: #2d343f;
+  --border: #3d4654;
+  --text: #e5e9f0;
+  --muted: #a0aabb;
+  --accent: #88c0d0;
+  --accent-contrast: #1c2128;
+  --danger: #f08a8a;
+  color-scheme: dark;
+}
+
+/* Plum — aubergine, dark */
+[data-theme='plum'] {
+  --bg: #170f1d;
+  --surface: #20162a;
+  --panel: #2b1e38;
+  --border: #433058;
+  --text: #eee4f5;
+  --muted: #b3a1c4;
+  --accent: #d79bf0;
+  --accent-contrast: #170f1d;
+  --danger: #ff8f8f;
+  color-scheme: dark;
+}
+
+/* AMOLED — true black, dark (saves battery on OLED screens) */
+[data-theme='amoled'] {
+  --bg: #000000;
+  --surface: #0a0a0a;
+  --panel: #151515;
+  --border: #2b2b2b;
+  --text: #ececec;
+  --muted: #a0a0a0;
+  --accent: #d4a52a;
+  --accent-contrast: #000000;
+  --danger: #ff8a7a;
   color-scheme: dark;
 }
 
@@ -89,19 +190,69 @@ button:disabled {
   color: var(--text);
   -webkit-tap-highlight-color: transparent;
 }
-.reader-root[data-reader-theme='light'] {
+/* (No `.reader-root` in these selectors: the Appearance pickers put the attribute on a swatch to preview it.
+   Names and kinds live in src/theme/themes.ts; contrast.test.ts checks every palette.) */
+[data-reader-theme='light'] {
   --bg: #ffffff; --surface: #f7f6f2; --panel: #ebe9e2; --border: #d6d3ca;
   --text: #1d1c1a; --muted: #67645b; --accent: #8a6309; --accent-contrast: #ffffff; --danger: #b3412f;
   color-scheme: light;
 }
-.reader-root[data-reader-theme='sepia'] {
+[data-reader-theme='sepia'] {
   --bg: #f4ecd8; --surface: #faf3e1; --panel: #eadfc3; --border: #d3c4a0;
   --text: #3b2f1e; --muted: #706048; --accent: #8a5a12; --accent-contrast: #faf3e1; --danger: #a63a29;
   color-scheme: light;
 }
-.reader-root[data-reader-theme='dark'] {
+/* Sage — pale green paper */
+[data-reader-theme='sage'] {
+  --bg: #e4ebdc; --surface: #eef3e6; --panel: #d6dfcb; --border: #bccbb0;
+  --text: #1f2a1c; --muted: #4f5f49; --accent: #2d6a2d; --accent-contrast: #eef3e6; --danger: #a3352a;
+  color-scheme: light;
+}
+/* Mist — cool grey-blue paper */
+[data-reader-theme='mist'] {
+  --bg: #e6ebf2; --surface: #f1f4f9; --panel: #d8dfea; --border: #bcc7d8;
+  --text: #1b2330; --muted: #505c6f; --accent: #2a5db0; --accent-contrast: #f1f4f9; --danger: #b0392f;
+  color-scheme: light;
+}
+/* Blush — soft rose paper */
+[data-reader-theme='blush'] {
+  --bg: #f4e4e1; --surface: #faeeec; --panel: #ead4d0; --border: #d4b8b3;
+  --text: #33201e; --muted: #6b4f4b; --accent: #96304f; --accent-contrast: #faeeec; --danger: #b3321f;
+  color-scheme: light;
+}
+[data-reader-theme='dark'] {
   --bg: #121110; --surface: #1b1a18; --panel: #262420; --border: #3a3733;
   --text: #d9d4c7; --muted: #9a9486; --accent: #d4a52a; --accent-contrast: #17120a; --danger: #e0715f;
+  color-scheme: dark;
+}
+/* Dusk — dim warm grey-brown (softer than black) */
+[data-reader-theme='dusk'] {
+  --bg: #26211c; --surface: #302a24; --panel: #3a332b; --border: #4d443a;
+  --text: #e6dccb; --muted: #b3a690; --accent: #e0b45a; --accent-contrast: #26211c; --danger: #ef8a78;
+  color-scheme: dark;
+}
+/* Midnight — deep navy */
+[data-reader-theme='midnight'] {
+  --bg: #0c1220; --surface: #131b2d; --panel: #1b2640; --border: #2c3a5a;
+  --text: #d6deef; --muted: #94a3c4; --accent: #7aa7ff; --accent-contrast: #0c1220; --danger: #ff8d82;
+  color-scheme: dark;
+}
+/* Forest — dark green, easy on the eyes at night */
+[data-reader-theme='forest'] {
+  --bg: #0d1a14; --surface: #14241c; --panel: #1c3226; --border: #2d4a39;
+  --text: #d5e6da; --muted: #93b09e; --accent: #8fd19a; --accent-contrast: #0d1a14; --danger: #ff9285;
+  color-scheme: dark;
+}
+/* AMOLED — true black */
+[data-reader-theme='amoled'] {
+  --bg: #000000; --surface: #0b0b0b; --panel: #161616; --border: #2a2a2a;
+  --text: #d4d4d4; --muted: #9a9a9a; --accent: #e0b04a; --accent-contrast: #000000; --danger: #ff8a7a;
+  color-scheme: dark;
+}
+/* Terminal — green phosphor on black */
+[data-reader-theme='terminal'] {
+  --bg: #050a05; --surface: #0a140a; --panel: #102010; --border: #1f3a1f;
+  --text: #3fe07a; --muted: #35b865; --accent: #e8ff6a; --accent-contrast: #050a05; --danger: #ff7a6b;
   color-scheme: dark;
 }
 
@@ -161,8 +312,9 @@ button:disabled {
   padding: calc(env(safe-area-inset-top, 0px) + 10px) 10px calc(env(safe-area-inset-bottom, 0px) + 40px);
 }
 .reader-pdf-frame canvas { display: block; box-shadow: 0 1px 8px rgb(0 0 0 / 0.25); background: #fff; }
-.reader-root[data-reader-theme='dark'] .reader-pdf-frame canvas { filter: invert(0.92) hue-rotate(180deg); }
-.reader-root[data-reader-theme='sepia'] .reader-pdf-frame canvas { mix-blend-mode: multiply; box-shadow: none; }
+/* PDF pages are white images: dark themes invert them, tinted "paper" themes multiply them with the paper colour. */
+.reader-root[data-reader-kind='dark'] .reader-pdf-frame canvas { filter: invert(0.92) hue-rotate(180deg); }
+.reader-root[data-reader-kind='tinted'] .reader-pdf-frame canvas { mix-blend-mode: multiply; box-shadow: none; }
 
 /* Overlay menus: position: fixed, slide in/out with transform + opacity only (no layout). */
 .reader-bar {

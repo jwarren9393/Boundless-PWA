@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LIBRARY_SORT_MODES } from '@/models/settings'
 import { makeBook, makeState } from '@/test/helpers'
 import {
   arrangeLibrary,
@@ -11,6 +12,8 @@ import {
   isCurrentlyReading,
   sortItems,
   STANDALONE,
+  surnameSortKey,
+  titleSortKey,
   UNKNOWN_AUTHOR,
   type LibraryItem,
 } from './shelves'
@@ -81,6 +84,100 @@ describe('sortItems', () => {
   })
 })
 
+describe('more sort modes', () => {
+  it('title: ignores a leading The / A / An, and Z→A is the exact reverse', () => {
+    const items = [item('The Hobbit'), item('A Wizard of Earthsea'), item('Dune'), item('An Ember in the Ashes'), item('Elantris')]
+    expect(ids(sortItems(items, 'title'))).toEqual(['Dune', 'Elantris', 'An Ember in the Ashes', 'The Hobbit', 'A Wizard of Earthsea'])
+    expect(ids(sortItems(items, 'title-desc'))).toEqual(['A Wizard of Earthsea', 'The Hobbit', 'An Ember in the Ashes', 'Elantris', 'Dune'])
+  })
+  it('titleSortKey only strips a whole leading article', () => {
+    expect(titleSortKey('The Hobbit')).toBe('Hobbit')
+    expect(titleSortKey('  a tale  ')).toBe('tale')
+    expect(titleSortKey('Theory of Everything')).toBe('Theory of Everything')
+    expect(titleSortKey('Anathem')).toBe('Anathem')
+    expect(titleSortKey('The')).toBe('The')
+  })
+
+  it('added / added-oldest: by when the book came in, ties by title', () => {
+    const items = [item('b', { addedAt: 50 }), item('a', { addedAt: 50 }), item('old', { addedAt: 10 }), item('new', { addedAt: 90 })]
+    expect(ids(sortItems(items, 'added'))).toEqual(['new', 'a', 'b', 'old'])
+    expect(ids(sortItems(items, 'added-oldest'))).toEqual(['old', 'a', 'b', 'new'])
+  })
+
+  it('stale: never-opened books first (oldest added first), then the ones opened longest ago', () => {
+    const items = [
+      item('opened-recently', {}, { lastOpenedAt: 900 }),
+      item('opened-long-ago', {}, { lastOpenedAt: 100 }),
+      item('never-late', { addedAt: 80 }),
+      item('never-early', { addedAt: 20 }),
+    ]
+    expect(ids(sortItems(items, 'stale'))).toEqual(['never-early', 'never-late', 'opened-long-ago', 'opened-recently'])
+  })
+
+  it('unread: not started, then partway, then finished', () => {
+    const items = [item('done', {}, { progress: 1 }), item('half', {}, { progress: 0.5 }), item('new-b'), item('new-a')]
+    expect(ids(sortItems(items, 'unread'))).toEqual(['new-a', 'new-b', 'half', 'done'])
+    expect(ids(sortItems(items, 'progress'))).toEqual(['done', 'half', 'new-a', 'new-b'])
+  })
+
+  it('surname: sorts by last name, "Last, First" as written, ignores Jr./III, first author only, no author last', () => {
+    expect(surnameSortKey('Brandon Sanderson')).toBe('Sanderson Brandon')
+    expect(surnameSortKey('J.R.R. Tolkien')).toBe('Tolkien J.R.R.')
+    expect(surnameSortKey('Tolkien, J.R.R.')).toBe('Tolkien J.R.R.')
+    expect(surnameSortKey('Martin Luther King Jr.')).toBe('King Martin Luther')
+    expect(surnameSortKey('Neil Gaiman & Terry Pratchett')).toBe('Gaiman Neil')
+    expect(surnameSortKey('Plato')).toBe('Plato')
+    const items = [
+      item('none'),
+      item('sanderson', { author: 'Brandon Sanderson' }),
+      item('abercrombie', { author: 'Joe Abercrombie' }),
+      item('tolkien', { author: 'Tolkien, J.R.R.' }),
+    ]
+    expect(ids(sortItems(items, 'surname'))).toEqual(['abercrombie', 'sanderson', 'tolkien', 'none'])
+    // "author" still sorts by the text as typed (first names), so the two differ.
+    expect(ids(sortItems(items, 'author'))).toEqual(['sanderson', 'abercrombie', 'tolkien', 'none'])
+  })
+
+  it('series: by series name, books in series order, books without a series last', () => {
+    const items = [
+      item('loose-b'),
+      item('mist2', { series: 'Mistborn', seriesIndex: 2 }),
+      item('stormlight1', { series: 'Stormlight', seriesIndex: 1 }),
+      item('mist1', { series: 'mistborn', seriesIndex: 1 }),
+      item('loose-a'),
+    ]
+    expect(ids(sortItems(items, 'series'))).toEqual(['mist1', 'mist2', 'stormlight1', 'loose-a', 'loose-b'])
+  })
+
+  it('size / size-asc: by file size, ties by title', () => {
+    const items = [item('b', { fileSize: 500 }), item('a', { fileSize: 500 }), item('big', { fileSize: 9000 }), item('tiny', { fileSize: 1 })]
+    expect(ids(sortItems(items, 'size'))).toEqual(['big', 'a', 'b', 'tiny'])
+    expect(ids(sortItems(items, 'size-asc'))).toEqual(['tiny', 'a', 'b', 'big'])
+  })
+
+  it('format: EPUB, PDF, TXT, then title', () => {
+    const items = [item('t', { format: 'txt' }), item('p', { format: 'pdf' }), item('e2', { format: 'epub' }), item('e1', { format: 'epub' })]
+    expect(ids(sortItems(items, 'format'))).toEqual(['e1', 'e2', 'p', 't'])
+  })
+
+  it('random: a seed always gives the same order, a different seed gives another, nothing is lost', () => {
+    const items = Array.from({ length: 30 }, (_, i) => item(`book-${i}`))
+    const a = ids(sortItems(items, 'random', { seed: 7 }))
+    expect(ids(sortItems(items, 'random', { seed: 7 }))).toEqual(a)
+    expect(ids(sortItems(items, 'random', { seed: 8 }))).not.toEqual(a)
+    expect(a).not.toEqual(ids(items)) // really shuffled
+    expect([...a].sort()).toEqual([...ids(items)].sort())
+    // Putting in a different input order does not change the shuffle.
+    expect(ids(sortItems([...items].reverse(), 'random', { seed: 7 }))).toEqual(a)
+  })
+
+  it('arrangeLibrary passes the seed on, and every sort mode keeps all the books', () => {
+    const items = [item('a'), item('b'), item('c'), item('d')]
+    const shuffled = (seed: number) => ids(arrangeLibrary(items, { query: '', tag: null, sort: 'random', seed }))
+    expect(shuffled(3)).toEqual(ids(sortItems(items, 'random', { seed: 3 })))
+    for (const mode of LIBRARY_SORT_MODES) expect(sortItems(items, mode, { seed: 1 })).toHaveLength(4)
+  })
+})
 describe('arrangeLibrary', () => {
   it('searches, then filters by tag, then sorts', () => {
     const items = [

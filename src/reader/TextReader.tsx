@@ -198,9 +198,14 @@ export default function TextReader({
       })
     }
     cols.addEventListener('load', onLoad, true)
+    // A font file that finishes loading after the text was laid out changes the line breaks too (the reader
+    // normally waits for the font first; this covers a slow or late one). Same re-measure, same anchor.
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts
+    fonts?.addEventListener?.('loadingdone', onLoad)
     return () => {
       cancelAnimationFrame(frame)
       cols.removeEventListener('load', onLoad, true)
+      fonts?.removeEventListener?.('loadingdone', onLoad)
     }
   }, [view])
 

@@ -3,55 +3,60 @@ import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { APP_NAME, APP_VERSION } from '@/appInfo'
 import ShortcutList from '@/components/ShortcutList'
-import { Button, Card, SegmentedControl } from '@/components/ui'
+import ThemePicker from '@/components/ThemePicker'
+import { Button, Card } from '@/components/ui'
 import { db } from '@/db/boundlessDb'
 import { loadSyncConfig } from '@/db/repo'
 import { addBulkDemoBooks, addDemoBooks, removeBulkDemoBooks } from '@/dev/demoData'
 import { useSettings } from '@/hooks/useSettings'
 import { formatBytes } from '@/library/formatBytes'
+import FontPicker from '@/reader/FontPicker'
+import { ensureFont } from '@/reader/fonts'
+import { fontStack } from '@/reader/typography'
 import AppCard from '@/pwa/AppCard'
 import { ALL_SHORTCUTS } from '@/shortcuts'
+import { APP_THEME_LABELS, READER_THEME_INFO } from '@/theme/themes'
 import {
   FONT_SIZE_RANGE,
   LINE_HEIGHT_RANGE,
+  READER_THEMES,
+  THEME_MODES,
   type ReaderTheme,
   type ThemeMode,
 } from '@/models/settings'
 
-const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-]
-
-const READER_THEME_OPTIONS: { value: ReaderTheme; label: string }[] = [
-  { value: 'light', label: 'Light' },
-  { value: 'sepia', label: 'Sepia' },
-  { value: 'dark', label: 'Dark' },
-]
+const APP_THEME_OPTIONS = THEME_MODES.map((id) => ({ id, label: APP_THEME_LABELS[id] }))
+const READER_THEME_OPTIONS = READER_THEMES.map((id) => ({ id, label: READER_THEME_INFO[id].label }))
 
 export default function SettingsScreen() {
   const { settings, update } = useSettings()
   const syncConfig = useLiveQuery(() => loadSyncConfig(db), [])
+  // The preview paragraph needs the chosen font loaded (it is cached after the first time).
+  useEffect(() => {
+    void ensureFont(settings.reader.fontFamily)
+  }, [settings.reader.fontFamily])
 
   return (
     <div className="space-y-6">
       <h1 className="font-serif text-2xl font-semibold">Settings</h1>
 
       <Card title="Appearance">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-2">
           <span className="text-sm">App theme</span>
-          <SegmentedControl
+          <ThemePicker<ThemeMode>
             label="App theme"
+            scope="app"
+            options={APP_THEME_OPTIONS}
             value={settings.themeMode}
-            options={THEME_OPTIONS}
             onChange={(themeMode) => void update({ themeMode })}
+            columns="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
           />
+          <p className="text-xs text-muted">System follows your device’s light or dark setting. The others are fixed colour schemes.</p>
         </div>
       </Card>
 
       <Card title="Reading defaults">
-        <div className="space-y-4">
+        <div className="space-y-5">
           <label className="block text-sm">
             <span className="mb-1 flex justify-between">
               <span>Font size</span>
@@ -82,19 +87,35 @@ export default function SettingsScreen() {
               onChange={(e) => void update({ reader: { lineHeight: Number(e.target.value) } })}
             />
           </label>
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-2">
             <span className="text-sm">Reader theme</span>
-            <SegmentedControl
+            <ThemePicker<ReaderTheme>
               label="Reader theme"
-              value={settings.reader.theme}
+              scope="reader"
               options={READER_THEME_OPTIONS}
+              value={settings.reader.theme}
               onChange={(theme) => void update({ reader: { theme } })}
+              columns="grid-cols-3 sm:grid-cols-4 lg:grid-cols-6"
             />
+          </div>
+          <div className="space-y-2">
+            <span className="text-sm">Reader font</span>
+            <FontPicker value={settings.reader.fontFamily} onChange={(fontFamily) => void update({ reader: { fontFamily } })} />
+          </div>
+          <div
+            data-reader-theme={settings.reader.theme}
+            data-testid="reading-preview"
+            className="rounded-lg border border-border bg-bg p-4 text-text"
+            style={{ fontFamily: fontStack(settings.reader.fontFamily), fontSize: settings.reader.fontSize, lineHeight: settings.reader.lineHeight }}
+          >
+            <p className="m-0">
+              It was a bright cold day in April, and the clocks were striking thirteen. Every word you read here is drawn with the theme, font, size
+              and line height you have chosen.
+            </p>
           </div>
           <p className="text-xs text-muted">These are the starting values for every book. You can also change them inside the reader (Appearance).</p>
         </div>
       </Card>
-
       <Card title="Dictionary &amp; glossaries">
         <p className="mb-3 text-sm text-muted">
           Look up words while reading. Series glossaries (Tolkien, A Song of Ice and Fire, Cosmere, Wheel of Time) come built in; add your own
