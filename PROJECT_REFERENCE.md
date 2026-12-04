@@ -326,7 +326,7 @@ CSS variables in `src/index.css` (`:root[data-theme='light'|'dark']`) mapped to 
 
 `vite.config.ts` → `VitePWA`: `registerType: 'prompt'` (new versions wait for the owner — see Phase 5 above), `clientsClaim`, `cleanupOutdatedCaches`, manifest `lang: 'en'`, manifest (standalone, `#17120a` theme colour, 192/512 + maskable icons), Workbox precache of built assets with `navigateFallback: '/index.html'`. Precache includes `.mjs` (the pdf.js worker) and allows files up to 3 MB, so PDFs work offline. It also precaches `glossaries/*.json.gz` (≈ 8 MB, the built-in series glossaries) so they can be installed offline. The dev service worker is **off**; test installability/offline/updates with `npm run build && npm run preview` (Phase 5 verified this in Chrome; real Android still to be tried by the owner).
 
-## 8. Tests (459)
+## 8. Tests (462)
 
 | File | Covers |
 |------|--------|
@@ -338,6 +338,7 @@ CSS variables in `src/index.css` (`:root[data-theme='light'|'dark']`) mapped to 
 
 | `src/sync/config.test.ts` (11) | Worker-address cleanup/validation (https rule, localhost exception), config normalisation, dormant by default, `isSyncReady`, status text |
 | `src/sync/envelope.test.ts` (9) | Plain vs encrypted cloud file, nothing readable when encrypted, fresh salt/iv, wrong/missing passphrase, tampering, bounded KDF settings, junk files, 3000-book library |
+| `src/sync/httpTransport.test.ts` (3) | Wrong address detection: the app's own web page answering 200 is refused by `ping` and `pull` with a message naming the address; the Worker's JSON reply is accepted |
 | `src/sync/worker.test.ts` (18) | The real Worker: token checks (incl. near-miss tokens), unconfigured Worker, ping, empty 404, first upload, conflicts (412), `If-Match`, weak ETags, 428, bad/huge uploads, routes, `OBJECT_KEY`, CORS |
 | `src/sync/syncEngine.test.ts` (23) | Two devices through the real Worker: first upload, receiving books/progress (no files), newest-wins both ways, concurrent edits on different books, deletions (+file cleanup, no resurrection, re-add wins), settings, no redundant uploads, no empty cloud file, local-only data untouched, secrets never uploaded, encryption cases, mid-sync race recovery, giving up, auth/network/not-found/ETag/damaged-file errors, `mergeIntoLocal` |
 | `src/sync/syncService.test.ts` (7) | Config storage (partial saves, no clobbering), **dormant = no transport created**, success/failure bookkeeping, single-flight, passphrase use |
@@ -390,7 +391,8 @@ Dev: `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `vite-p
 | 2026-12-03 | **Phase 5:** prompt-style service-worker updates + update bar, install capture + Settings → App card, persistent-storage nudge, error boundaries, progressive library rendering (3,000-book check), keyboard-shortcut pass (? sheet, [ ] + - F, library /), accessibility pass (skip link, landmarks, titles, focus, contrast fixes + test), _headers, deploy + testing guides; verified install/offline/update in Chrome; 455 tests; version 0.5.0 |
 | 2026-12-03 | **Phase 4:** cloud sync — `worker/sync-worker.js` (R2 + bearer token + ETag preconditions + CORS), `src/sync/*` (config, AES-GCM envelope, HTTP transport, pull→merge→push engine, single-flight service, auto-sync triggers), Settings → Cloud sync screen, `docs/cloudflare-sync-setup.md`, `scripts/dev-sync-server.mjs`; 367 tests; version 0.4.0 |
 | 2026-12-03 | **Cloudflare go-live:** `worker/wrangler.toml` added; sync Worker `boundless-sync` and R2 bucket `boundless-sync` deployed with Wrangler; token set as a secret; `ALLOWED_ORIGIN` extended to the deployed app (fixed a CORS block); sync and deploy guides rewritten to match; owner workflow documented in AGENTS.md |
-| 2026-12-03 | **Import timing + sync check:** the import summary shows a *Timing details* block (total, time the page was in the background, average per step, slowest book) to find why one phone imported ~100x slower than the PC; importBooks now reports 	otalMs and hiddenMs; 459 tests |
+| 2026-12-03 | **Import timing + sync check:** the import summary shows a *Timing details* block (total, time the page was in the background, average per step, slowest book) to find why one phone imported ~100x slower than the PC; importBooks now reports totalMs and hiddenMs; 459 tests |
+| 2026-12-03 | **Sync wrong-address check:** a Worker address that is really the app's own address (its web page answers 200) was shown as "Connected" and then failed with an ETag error. `ping` now requires the Worker's JSON reply and both messages name the address problem; 3 tests added (462 total) |
 
 ### Attribution
 

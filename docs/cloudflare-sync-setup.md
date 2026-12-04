@@ -112,8 +112,7 @@ Two different addresses are two separate "devices" (separate storage). Use `http
 | "Could not reach the sync server" | Usually `ALLOWED_ORIGIN` does not include the address you are opening Boundless from. Check `worker/wrangler.toml`, redeploy, and reload the app. Also check the Worker address is correct and you have internet. |
 | "did not recognise the request" | The address is not the Worker (it should end in `.workers.dev` or be your custom domain). |
 | "The Worker is not set up yet" | The `BUCKET` binding or the `SYNC_TOKEN` secret is missing. Redeploy with `npx wrangler deploy -c worker/wrangler.toml` and set the secret. |
-| "did not send a version tag (ETag)" | Redeploy the latest `worker/sync-worker.js` and check `ALLOWED_ORIGIN`. |
-| "The library in the cloud is encrypted" / "Could not decrypt" | Enter the passphrase used on the other device (exactly, including capitals). |
+| "did not send a version tag (ETag)" or "The address is not the sync Worker" | The Worker address in the app is wrong. It must be the **sync** Worker (`https://boundless-sync.<your-name>.workers.dev`), not the app's own address (`https://boundless.<your-name>.workers.dev`). Fix it in Settings → Cloud sync, press Save, then Sync now. If the address is right, redeploy the latest `worker/sync-worker.js` and check `ALLOWED_ORIGIN`. || "The library in the cloud is encrypted" / "Could not decrypt" | Enter the passphrase used on the other device (exactly, including capitals). |
 | "Another device kept changing the cloud library" | Rare; just press Sync now again. |
 
 ## Security notes

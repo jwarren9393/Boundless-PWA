@@ -23,6 +23,9 @@ export interface SyncTransport {
   push(body: string, etag: string | null): Promise<PushResult>
 }
 
+const NOT_A_WORKER_MESSAGE =
+  'The address is not the sync Worker. Use the Worker address (it ends in boundless-sync.<account>.workers.dev), not the address of the app itself.'
+
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
 async function serverMessage(res: Response): Promise<string> {
@@ -77,7 +80,9 @@ export function createHttpTransport(workerUrl: string, token: string, fetchImpl?
     async ping() {
       const res = await call('/ping')
       if (!res.ok) throw await failure(res)
-      const data = (await res.json().catch(() => ({}))) as { hasLibrary?: unknown; size?: unknown }
+      const data = (await res.json().catch(() => null)) as { ok?: unknown; hasLibrary?: unknown; size?: unknown } | null
+      // A wrong address (e.g. the app's own web address) answers 200 with a web page, not the Worker's JSON.
+      if (!data || data.ok !== true) throw new SyncError('not-found', NOT_A_WORKER_MESSAGE)
       return {
         hasLibrary: data.hasLibrary === true,
         size: typeof data.size === 'number' ? data.size : undefined,
@@ -95,7 +100,10 @@ export function createHttpTransport(workerUrl: string, token: string, fetchImpl?
       if (!res.ok) throw await failure(res)
       const etag = res.headers.get('ETag')
       if (!etag) {
-        throw new SyncError('server', 'The sync server did not send a version tag (ETag). Update the Worker script and make sure ALLOWED_ORIGIN allows this site.')
+        throw new SyncError(
+          'server',
+          `The sync server did not send a version tag (ETag). Either the address is not the sync Worker, or the Worker script is out of date. ${NOT_A_WORKER_MESSAGE}`,
+        )
       }
       return { body: await res.text(), etag }
     },
