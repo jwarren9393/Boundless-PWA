@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
 import BookCover from './BookCover'
 import { formatSeriesOrder } from './metadata'
@@ -8,12 +9,57 @@ import { groupByAuthor, progressOf, type LibraryItem } from './shelves'
  * filtered and sorted) items and report clicks, so they can be tested without a database.
  */
 
+/** "Select" mode (for deleting many books): tapping a book ticks it instead of opening it. */
+export interface SelectionControls {
+  selected: ReadonlySet<string>
+  onToggle(item: LibraryItem): void
+  /** Shelves only: tick (or, if all are already ticked, untick) a whole author or series. */
+  onToggleGroup(items: LibraryItem[]): void
+}
+
 export interface ViewActions {
   /** Opens the ⋯ menu for a book. */
   onMenu(item: LibraryItem): void
+  /** Present while in select mode: the ⋯ menu is replaced by a tick and clicks toggle the book. */
+  selection?: SelectionControls
 }
 
 const readHref = (id: string) => `/read/${encodeURIComponent(id)}`
+
+/** Extra props for a book's link: in select mode it acts as a checkbox instead of opening the book. */
+function selectableProps(item: LibraryItem, selection: SelectionControls | undefined) {
+  if (!selection) return {}
+  return {
+    role: 'checkbox' as const,
+    'aria-checked': selection.selected.has(item.book.id),
+    onClick: (e: MouseEvent<HTMLAnchorElement>) => {
+      e.preventDefault()
+      selection.onToggle(item)
+    },
+  }
+}
+
+/** The round tick shown on a book in select mode. */
+function SelectMark({ checked, className = '' }: { checked: boolean; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      data-testid="select-mark"
+      data-checked={checked}
+      className={`pointer-events-none grid size-7 place-items-center rounded-full border-2 text-sm font-bold shadow ${
+        checked ? 'border-accent bg-accent text-accent-contrast' : 'border-border bg-bg/85 text-transparent'
+      } ${className}`}
+    >
+      ✓
+    </span>
+  )
+}
+
+/** The ⋯ menu button, or (in select mode) the tick in the same corner. */
+function CornerControl({ item, onMenu, selection, className }: { item: LibraryItem; onMenu(item: LibraryItem): void; selection?: SelectionControls; className: string }) {
+  if (selection) return <SelectMark checked={selection.selected.has(item.book.id)} className={`absolute ${className}`} />
+  return <MenuButton item={item} onMenu={onMenu} className={`absolute ${className}`} />
+}
 
 function MenuButton({ item, onMenu, className = '' }: { item: LibraryItem; onMenu(item: LibraryItem): void; className?: string }) {
   return (
@@ -52,7 +98,7 @@ function FileMissing({ item }: { item: LibraryItem }) {
 
 // ---------------------------------------------------------------- grid / compact
 
-export function BookGrid({ items, compact = false, onMenu }: ViewActions & { items: LibraryItem[]; compact?: boolean }) {
+export function BookGrid({ items, compact = false, onMenu, selection }: ViewActions & { items: LibraryItem[]; compact?: boolean }) {
   return (
     <ul
       className={
@@ -66,7 +112,10 @@ export function BookGrid({ items, compact = false, onMenu }: ViewActions & { ite
         <li key={item.book.id} className="relative">
           <Link
             to={readHref(item.book.id)}
-            className="group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-surface hover:border-accent"
+            {...selectableProps(item, selection)}
+            className={`group flex h-full flex-col overflow-hidden rounded-xl border bg-surface hover:border-accent ${
+              selection?.selected.has(item.book.id) ? 'border-accent ring-2 ring-accent' : 'border-border'
+            }`}
           >
             <div className="relative aspect-[2/3] overflow-hidden bg-panel">
               <BookCover bookId={item.book.id} title={item.book.title} />
@@ -91,7 +140,7 @@ export function BookGrid({ items, compact = false, onMenu }: ViewActions & { ite
               </div>
             </div>
           </Link>
-          <MenuButton item={item} onMenu={onMenu} className="absolute right-1.5 top-1.5" />
+          <CornerControl item={item} onMenu={onMenu} selection={selection} className="right-1.5 top-1.5" />
         </li>
       ))}
     </ul>
@@ -100,14 +149,17 @@ export function BookGrid({ items, compact = false, onMenu }: ViewActions & { ite
 
 // ------------------------------------------------------------------------- list
 
-export function BookList({ items, onMenu }: ViewActions & { items: LibraryItem[] }) {
+export function BookList({ items, onMenu, selection }: ViewActions & { items: LibraryItem[] }) {
   return (
     <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface" data-testid="view-list">
       {items.map((item) => {
         const order = formatSeriesOrder(item.book.seriesIndex)
         return (
-          <li key={item.book.id} className="flex items-center gap-3 p-2 pr-3 hover:bg-panel/60">
-            <Link to={readHref(item.book.id)} className="group flex min-w-0 flex-1 items-center gap-3">
+          <li
+            key={item.book.id}
+            className={`flex items-center gap-3 p-2 pr-3 hover:bg-panel/60 ${selection?.selected.has(item.book.id) ? 'bg-panel' : ''}`}
+          >
+            <Link to={readHref(item.book.id)} {...selectableProps(item, selection)} className="group flex min-w-0 flex-1 items-center gap-3">
               <div className="h-16 w-11 shrink-0 overflow-hidden rounded-md border border-border bg-panel">
                 <BookCover bookId={item.book.id} title={item.book.title} className="p-1 text-[8px]" />
               </div>
@@ -131,8 +183,9 @@ export function BookList({ items, onMenu }: ViewActions & { items: LibraryItem[]
                   <FileMissing item={item} />
                 </div>
               </div>
+              {selection && <SelectMark checked={selection.selected.has(item.book.id)} className="shrink-0" />}
             </Link>
-            <MenuButton item={item} onMenu={onMenu} className="border border-border" />
+            {!selection && <MenuButton item={item} onMenu={onMenu} className="border border-border" />}
           </li>
         )
       })}
@@ -142,13 +195,32 @@ export function BookList({ items, onMenu }: ViewActions & { items: LibraryItem[]
 
 // -------------------------------------------------------------------- bookshelf
 
-function ShelfRow({ items, onMenu }: ViewActions & { items: LibraryItem[] }) {
+/** Select mode only: tick (or untick) every book of an author or series in one tap. */
+function GroupSelectButton({ label, items, selection }: { label: string; items: LibraryItem[]; selection: SelectionControls }) {
+  const all = items.length > 0 && items.every((i) => selection.selected.has(i.book.id))
+  return (
+    <button
+      type="button"
+      onClick={() => selection.onToggleGroup(items)}
+      aria-label={`${all ? 'Unselect' : 'Select'} all: ${label}`}
+      className="ml-auto shrink-0 rounded-full border border-border bg-panel px-3 py-0.5 text-xs font-medium text-text hover:opacity-80"
+    >
+      {all ? 'Unselect all' : 'Select all'}
+    </button>
+  )
+}
+
+function ShelfRow({ items, onMenu, selection }: ViewActions & { items: LibraryItem[] }) {
   return (
     <ul className="flex gap-3 overflow-x-auto pb-2">
       {items.map((item) => (
         <li key={item.book.id} className="relative w-28 shrink-0 sm:w-32">
-          <Link to={readHref(item.book.id)} className="group block">
-            <div className="relative aspect-[2/3] overflow-hidden rounded-lg border border-border bg-panel group-hover:border-accent">
+          <Link to={readHref(item.book.id)} {...selectableProps(item, selection)} className="group block">
+            <div
+              className={`relative aspect-[2/3] overflow-hidden rounded-lg border bg-panel group-hover:border-accent ${
+                selection?.selected.has(item.book.id) ? 'border-accent ring-2 ring-accent' : 'border-border'
+              }`}
+            >
               <BookCover bookId={item.book.id} title={item.book.title} />
               <SeriesBadge index={item.book.seriesIndex} />
             </div>
@@ -157,7 +229,7 @@ function ShelfRow({ items, onMenu }: ViewActions & { items: LibraryItem[] }) {
               <ProgressBar item={item} />
             </div>
           </Link>
-          <MenuButton item={item} onMenu={onMenu} className="absolute right-1 top-1 size-7 text-base" />
+          <CornerControl item={item} onMenu={onMenu} selection={selection} className="right-1 top-1" />
         </li>
       ))}
     </ul>
@@ -165,7 +237,7 @@ function ShelfRow({ items, onMenu }: ViewActions & { items: LibraryItem[] }) {
 }
 
 /** Author → Series shelves, each series in reading order with `#N` badges. */
-export function Bookshelf({ items, onMenu }: ViewActions & { items: LibraryItem[] }) {
+export function Bookshelf({ items, onMenu, selection }: ViewActions & { items: LibraryItem[] }) {
   const shelves = groupByAuthor(items)
   return (
     <div className="space-y-8" data-testid="view-bookshelf">
@@ -176,15 +248,21 @@ export function Bookshelf({ items, onMenu }: ViewActions & { items: LibraryItem[
             <span className="text-xs font-normal text-muted">
               {author.count} {author.count === 1 ? 'book' : 'books'}
             </span>
+            {selection && (
+              <GroupSelectButton label={`everything by ${author.author}`} items={author.series.flatMap((s) => s.items)} selection={selection} />
+            )}
           </h2>
           <div className="space-y-4">
             {author.series.map((series) => (
               <div key={series.label}>
-                <h3 className="mb-1.5 text-sm font-semibold text-muted">
+                <h3 className="mb-1.5 flex items-baseline gap-2 text-sm font-semibold text-muted">
                   {series.label}
-                  {!series.isStandalone && <span className="ml-2 text-xs font-normal">({series.items.length})</span>}
+                  {!series.isStandalone && <span className="text-xs font-normal">({series.items.length})</span>}
+                  {selection && (
+                    <GroupSelectButton label={`${series.label} by ${author.author}`} items={series.items} selection={selection} />
+                  )}
                 </h3>
-                <ShelfRow items={series.items} onMenu={onMenu} />
+                <ShelfRow items={series.items} onMenu={onMenu} selection={selection} />
               </div>
             ))}
           </div>

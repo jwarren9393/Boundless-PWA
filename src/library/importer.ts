@@ -64,10 +64,14 @@ function asCandidate(input: File | ImportCandidate): ImportCandidate {
   return input instanceof File ? { file: input } : input
 }
 
+/** The part of importing one book that is running right now (shown live so a stall is easy to place). */
+export type ImportStep = 'reading' | 'checksum' | 'opening' | 'saving'
+
 export async function importBookFile(
   database: BoundlessDatabase,
   input: File | ImportCandidate,
   now: number = Date.now(),
+  onStep?: (step: ImportStep) => void,
 ): Promise<ImportResult> {
   const { file, relativePath } = asCandidate(input)
   const base = { fileName: file.name, ...(relativePath ? { relativePath } : {}) }
@@ -83,8 +87,10 @@ export async function importBookFile(
       mark = now
     }
 
+    onStep?.('reading')
     const bytes = await file.arrayBuffer()
     lap('readMs')
+    onStep?.('checksum')
     const id = await sha256Hex(bytes)
     const [existingBook, existingFile] = await Promise.all([database.books.get(id), database.bookFiles.get(id)])
     lap('hashMs')
@@ -92,6 +98,7 @@ export async function importBookFile(
 
     const blob = new Blob([bytes], { type: file.type || undefined })
     // Opening the file validates it, reads its metadata and finds its cover.
+    onStep?.('opening')
     const source = await openBook(blob, format)
     let cover: Blob | undefined
     const embedded = source.metadata
@@ -102,6 +109,7 @@ export async function importBookFile(
       source.dispose()
     }
     lap('openMs')
+    onStep?.('saving')
 
     if (existingBook) {
       // Details came from a backup; just bring the file (and a cover) back.
@@ -140,6 +148,10 @@ export interface ImportProgress {
   total: number
   /** The file being worked on right now. */
   current?: string
+  /** Which part of that file is running (reading, checksum, opening and cover, saving). */
+  step?: ImportStep
+  /** `performance.now()` when work on the current file began (for a live "x seconds" readout). */
+  startedAt?: number
   counts: Record<ImportStatus, number>
 }
 
@@ -201,12 +213,16 @@ export async function importBooks(
         break
       }
       const candidate = asCandidate(candidates[i])
-      options.onProgress?.({ done: i, total, current: candidate.relativePath ?? candidate.file.name, counts: { ...counts } })
+      const current = candidate.relativePath ?? candidate.file.name
+      const startedAt = performance.now()
+      options.onProgress?.({ done: i, total, current, step: 'reading', startedAt, counts: { ...counts } })
       if (options.signal?.aborted) {
         cancelled = true
         break
       }
-      const result = await importBookFile(database, candidate, options.now?.())
+      const result = await importBookFile(database, candidate, options.now?.(), (step) =>
+        options.onProgress?.({ done: i, total, current, step, startedAt, counts: { ...counts } }),
+      )
       results.push(result)
       counts[result.status]++
       // Let the page paint between big files.

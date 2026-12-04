@@ -4,7 +4,7 @@
 >
 > **Status and roadmap:** [`AGENTS.md`](AGENTS.md) · **User guide:** [`README.md`](README.md)
 >
-> **Last updated:** 2026-12-04 · **Version:** `1.0.0` (baseline after Phase 5) · **Tests:** 462
+> **Last updated:** 2026-12-04 · **Version:** `1.1.0` (1.0.0 = baseline after Phase 5) · **Tests:** 508
 
 ---
 
@@ -45,6 +45,8 @@ Source: `docs/flutter-reference/{AGENTS,PROJECT_REFERENCE,README}.md`.
 | Library search, sort (recent/title/author/progress), tags/collections, view modes (grid/compact/list/bookshelf) | Same behaviours | 3 | ✅ done |
 | Author → Series bookshelf with `#N` badges, series ordering | Same | 3 | ✅ done |
 | Currently reading shelf, mark unread, delete | Same | 3 | ✅ done |
+| Delete many books (select mode, per-author/series select, confirm + progress) | `LibraryScreen` + `BulkDeleteDialog` | post-1.0 | ✅ done (new in the web app) |
+| Free up space: remove book files only, keep progress (select mode) | `LibraryScreen` + `RemoveFilesDialog` + `removeBookFiles` | post-1.0 | ✅ done (new in the web app) |
 | Cover thumbnails | Extract from EPUB (and PDF page 1) at import; store Blob in `covers` | 3 | ✅ done |
 | Offline dictionary (select → Look up, nested lookups, typed lookup) | Installable NDJSON pack in IndexedDB (converted from the Flutter SQLite file) | 3 | ✅ done |
 | Series glossaries (Tolkien, ASOIAF, Cosmere, WoT bundled `.json.gz`; custom JSON import; checked before dictionary) | Decode gzip in-browser, store terms in IndexedDB | 3 | ✅ done |
@@ -140,6 +142,8 @@ picker / folder / drop ─▶ folderImport.ts ─▶ ImportCandidate[] {file, re
 - **Covers:** EPUB cover search order: `cover-image` property → `<meta name="cover">` → `<guide>` cover → an image named "cover" → first picture on the first page. PDF: page 1 rendered to a JPEG. `makeCoverThumbnail` shrinks to ≤ 360 px wide and never throws (falls back to the original).
 - **Library logic (`shelves.ts`, pure):** search needs every typed word to match title/author/series; sorts recent (last opened, then newest added) / title (natural order) / author (none last) / progress, ties by title; Currently reading = 0 < progress < 1; bookshelf = Author A→Z (unknown last) → Series A→Z (`Standalone` last) → books by `seriesIndex` (numbered before unnumbered).
 - **Actions (`BookActionsDialog`):** open, edit details (`updateBookDetails`), collections (`setBookTags` / `normalizeTags`), mark unread (`markBookUnread`: resets position/progress/last-opened, keeps bookmarks), delete (`deleteBook`: tombstone + removes file/cover/state).
+- **Select mode / mass delete:** `LibraryScreen` holds `selecting` + a `Set` of ticked ids; `BookViews` take an optional `selection` (`SelectionControls`) — tapping a book toggles it (links become `role="checkbox"`), the ⋯ menu is replaced by a tick, and the Shelves view adds per-author / per-series "Select all". The sticky toolbar offers *Select all N* (everything `arranged` by the current search/collection, not only the rendered page), *Clear*, *Delete…*, *Done*; Esc also leaves select mode. `BulkDeleteDialog` gets a snapshot of the ticked books, lists the first six, warns when `isSyncReady(config)` (the deletion is carried to other devices by tombstones), asks for an "I understand" tick from 10 books up, then calls `deleteBooks` (batches of 25 in one transaction each, pause between batches, progress callback). Ticked books hidden by a later search are still counted ("N hidden by the search or filter").
+- **Remove files only:** the same toolbar's *Remove files…* opens `RemoveFilesDialog` (snapshot of the ticked books; only those with `hasFile` are counted, the rest are skipped and mentioned; no extra tick because it is reversible). It calls `removeBookFiles` (`repo.ts`): per batch of 25, `bulkGet` the file rows to add up `blob.size`, then `bulkDelete` them — **only** `bookFiles`, so the book, cover, reading state and tags stay, no tombstone is written and `updatedAt` is not bumped (nothing syncs; other devices are untouched). The notice after says how many files and how much space were freed. Re-adding the same file goes through the importer's "reattached" path. `formatBytes` is shared with Settings.
 
 ### Dictionary & glossaries (Phase 3)
 
@@ -297,7 +301,7 @@ Boundless-PWA/
     ├── library/   snapshot.ts · merge.ts                         # snapshot read/apply, merge
     │              importer.ts · metadata.ts · covers.ts · folderImport.ts   # batch import (SHA-256 id), metadata rules, thumbnails, picker/folder/drop collection
     │              shelves.ts                                    # search / sort / tag filter / Currently reading / Author→Series grouping (pure)
-    │              BookViews · BookCover · BookActionsDialog · ImportPanel   # UI pieces of the library
+    │              BookViews · BookCover · BookActionsDialog · BulkDeleteDialog · RemoveFilesDialog · formatBytes · ImportPanel   # UI pieces of the library
     │              useImporter · useFileDrop · useCoverUrl · useProgressiveCount   # hooks
     ├── dictionary/ normalize · gzip · glossaries · bundled · seeding · dictionary · dictionaryPack · lookup   # logic
     │              DictionarySheet · wordFromPoint                          # reader look-up UI
@@ -326,7 +330,7 @@ CSS variables in `src/index.css` (`:root[data-theme='light'|'dark']`) mapped to 
 
 `vite.config.ts` → `VitePWA`: `registerType: 'prompt'` (new versions wait for the owner — see Phase 5 above), `clientsClaim`, `cleanupOutdatedCaches`, manifest `lang: 'en'`, manifest (standalone, `#17120a` theme colour, 192/512 + maskable icons), Workbox precache of built assets with `navigateFallback: '/index.html'`. Precache includes `.mjs` (the pdf.js worker) and allows files up to 3 MB, so PDFs work offline. It also precaches `glossaries/*.json.gz` (≈ 8 MB, the built-in series glossaries) so they can be installed offline. The dev service worker is **off**; test installability/offline/updates with `npm run build && npm run preview` (Phase 5 verified this in Chrome; real Android still to be tried by the owner).
 
-## 8. Tests (462)
+## 8. Tests (508)
 
 | File | Covers |
 |------|--------|
@@ -338,6 +342,13 @@ CSS variables in `src/index.css` (`:root[data-theme='light'|'dark']`) mapped to 
 
 | `src/sync/config.test.ts` (11) | Worker-address cleanup/validation (https rule, localhost exception), config normalisation, dormant by default, `isSyncReady`, status text |
 | `src/sync/envelope.test.ts` (9) | Plain vs encrypted cloud file, nothing readable when encrypted, fresh salt/iv, wrong/missing passphrase, tampering, bounded KDF settings, junk files, 3000-book library |
+| `src/db/deleteBooks.test.ts` (4) | `deleteBooks`: removes books + state + file + cover and writes tombstones, batches and progress (60 books), repeated ids, ids already gone, other books untouched |
+| `src/library/selection.test.tsx` (11) | Select mode in grid / compact / list / shelves (toggle instead of open, ticks, no ⋯ menu, unchanged outside select mode); shelves per-author / per-series Select all / Unselect all |
+| `src/db/removeBookFiles.test.ts` (6) | `removeBookFiles`: only files go (count + bytes freed), book/cover/progress/tags kept and no tombstone or `updatedAt` change, books without a file and unknown ids skipped, batches + progress (60 books), empty list / repeated ids, re-attaching the file later keeps the progress |
+| `src/library/RemoveFilesDialog.test.tsx` (6) | Explains "this device only", removes only files and reports the result, singular wording, counts only books that have a file (and says how many are skipped), "Nothing to remove" when none do, title preview, Cancel |
+| `src/library/BulkDeleteDialog.test.tsx` (8) | Titles preview and "…and N more", singular wording, the "I understand" gate from 10 books, "your whole library", sync warning only when sync is on, Cancel, actual deletion |
+| `src/screens/LibraryScreen.select.test.tsx` (5) | End to end on the real screen: tick → confirm → gone and the rest kept; Select all follows the search; hidden-by-search count; clearing the whole library; Done / Esc |
+| `src/library/useImporter.test.ts` (2), `src/library/ImportPanel.test.tsx` (2) | Shared import state (survives remount, ignores a second start, reports step + start time); the live step label in the progress panel |
 | `src/sync/httpTransport.test.ts` (3) | Wrong address detection: the app's own web page answering 200 is refused by `ping` and `pull` with a message naming the address; the Worker's JSON reply is accepted |
 | `src/sync/worker.test.ts` (18) | The real Worker: token checks (incl. near-miss tokens), unconfigured Worker, ping, empty 404, first upload, conflicts (412), `If-Match`, weak ETags, 428, bad/huge uploads, routes, `OBJECT_KEY`, CORS |
 | `src/sync/syncEngine.test.ts` (23) | Two devices through the real Worker: first upload, receiving books/progress (no files), newest-wins both ways, concurrent edits on different books, deletions (+file cleanup, no resurrection, re-add wins), settings, no redundant uploads, no empty cloud file, local-only data untouched, secrets never uploaded, encryption cases, mid-sync race recovery, giving up, auth/network/not-found/ETag/damaged-file errors, `mergeIntoLocal` |
@@ -392,7 +403,10 @@ Dev: `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `vite-p
 | 2026-12-03 | **Phase 4:** cloud sync — `worker/sync-worker.js` (R2 + bearer token + ETag preconditions + CORS), `src/sync/*` (config, AES-GCM envelope, HTTP transport, pull→merge→push engine, single-flight service, auto-sync triggers), Settings → Cloud sync screen, `docs/cloudflare-sync-setup.md`, `scripts/dev-sync-server.mjs`; 367 tests; version 0.4.0 |
 | 2026-12-03 | **Cloudflare go-live:** `worker/wrangler.toml` added; sync Worker `boundless-sync` and R2 bucket `boundless-sync` deployed with Wrangler; token set as a secret; `ALLOWED_ORIGIN` extended to the deployed app (fixed a CORS block); sync and deploy guides rewritten to match; owner workflow documented in AGENTS.md |
 | 2026-12-03 | **Import timing + sync check:** the import summary shows a *Timing details* block (total, time the page was in the background, average per step, slowest book) to find why one phone imported ~100x slower than the PC; importBooks now reports totalMs and hiddenMs; 459 tests |
+| 2026-12-04 | **Mass delete:** Library **Select** mode (tick books, *Select all N* for the current search/collection, per-author and per-series *Select all* in Shelves), `BulkDeleteDialog` (preview, sync warning, "I understand" tick from 10 books, progress), `deleteBooks` in `repo.ts` (batches of 25, tombstones); 28 tests added (495 total). Checked in Chrome on a throwaway origin: 3,004 test books cleared in ~19 s, database left with 0 books/files/covers/state and 3,004 tombstones | Owner could only delete one book at a time |
+| 2026-12-04 | **Import visibility:** the import progress panel shows the current step (reading / checking / opening + cover / saving) with a live seconds counter (`ImportStep`, `onStep`, `ImportProgress.step/startedAt`); import state moved from the Library screen into a shared store in `useImporter.ts` (progress survives leaving the screen; a second import cannot start on top; an unexpected throw ends "running"); 5 tests added (467 total) | Phone import stalled on a fresh Chrome install and the Library went blank; the step readout pins the stall next time |
 | 2026-12-04 | **Post-1.0 tweak: Android install help:** Brave on Android only creates a home-screen shortcut (no WebAPK minting), so `installHelp` now tells Android users to use Chrome for an app-drawer install; 1 assertion added | Owner's Brave phone/tablet install. Browser limitation, documented in brave-browser#7357 |
+| 2026-12-04 | **Version 1.1.0:** adds **Remove files…** (free space on this device, keep books/progress/bookmarks, nothing synced) via `removeBookFiles` + `RemoveFilesDialog`; shared `formatBytes`; the reader's "file not on this device" message mentions it; 13 tests (508 total); bundles the earlier mass delete and the live import step readout (shared import store). Checked in Chrome on a throwaway origin: 2 of 4 books' files removed, notice "freed 4.0 MB", 2 books show "File missing", books/tombstones unchanged | Owner asked for it after mass delete |
 | 2026-12-04 | **Version 1.0.0:** baseline after the owner's testing (phone, desktop, tablet; sync across all three). `package.json` and `package-lock.json` bumped; `APP_VERSION` flows to Settings and backups | Owner's request: a stable starting point before tweaks |
 | 2026-12-03 | **Sync wrong-address check:** a Worker address that is really the app's own address (its web page answers 200) was shown as "Connected" and then failed with an ETag error. `ping` now requires the Worker's JSON reply and both messages name the address problem; 3 tests added (462 total) |
 

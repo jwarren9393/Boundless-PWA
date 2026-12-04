@@ -8,6 +8,7 @@ import { db } from '@/db/boundlessDb'
 import { loadSyncConfig } from '@/db/repo'
 import { addBulkDemoBooks, addDemoBooks, removeBulkDemoBooks } from '@/dev/demoData'
 import { useSettings } from '@/hooks/useSettings'
+import { formatBytes } from '@/library/formatBytes'
 import AppCard from '@/pwa/AppCard'
 import { ALL_SHORTCUTS } from '@/shortcuts'
 import {
@@ -157,13 +158,6 @@ export default function SettingsScreen() {
       </p>
     </div>
   )
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`
-  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
-  return `${(bytes / 1024 ** 3).toFixed(2)} GB`
 }
 
 /**

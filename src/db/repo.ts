@@ -157,6 +157,78 @@ export async function deleteBook(
   )
 }
 
+/**
+ * Removes many books (and everything attached to each: reading state, file, cover) and leaves a
+ * tombstone for every one, exactly like `deleteBook`. Done in small batches — book files are big, and
+ * one giant transaction would freeze the page — with a pause between batches so the screen can update.
+ * A batch is all-or-nothing; if something fails part-way, the books already deleted stay deleted
+ * (and tombstoned) and the error is thrown. Returns how many ids were processed.
+ */
+export async function deleteBooks(
+  database: BoundlessDatabase,
+  bookIds: readonly string[],
+  options: { now?: number; batchSize?: number; onProgress?(done: number, total: number): void } = {},
+): Promise<number> {
+  const ids = [...new Set(bookIds)]
+  const { now = Date.now(), batchSize = 25, onProgress } = options
+  const size = Math.max(1, Math.floor(batchSize))
+  onProgress?.(0, ids.length)
+  for (let start = 0; start < ids.length; start += size) {
+    const batch = ids.slice(start, start + size)
+    await database.transaction(
+      'rw',
+      [database.books, database.readingState, database.bookFiles, database.covers, database.tombstones],
+      async () => {
+        await database.books.bulkDelete(batch)
+        await database.readingState.bulkDelete(batch)
+        await database.bookFiles.bulkDelete(batch)
+        await database.covers.bulkDelete(batch)
+        await database.tombstones.bulkPut(batch.map((bookId) => ({ bookId, deletedAt: now })))
+      },
+    )
+    onProgress?.(Math.min(start + size, ids.length), ids.length)
+    if (start + size < ids.length) await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  }
+  return ids.length
+}
+
+/**
+ * Frees disk space on THIS device without deleting any books: removes only the stored book files.
+ * The book's details, cover, reading progress, bookmarks and collections all stay (and sync as normal),
+ * no tombstone is written, and nothing about it is synced — the book simply shows "File missing" until the
+ * same file is added again, which re-attaches everything (see `attachBookFile`).
+ * Done in small batches with a pause between them, like `deleteBooks`.
+ * Returns how many files were actually removed and how many bytes that freed.
+ */
+export async function removeBookFiles(
+  database: BoundlessDatabase,
+  bookIds: readonly string[],
+  options: { batchSize?: number; onProgress?(done: number, total: number): void } = {},
+): Promise<{ removed: number; bytes: number }> {
+  const ids = [...new Set(bookIds)]
+  const { batchSize = 25, onProgress } = options
+  const size = Math.max(1, Math.floor(batchSize))
+  let removed = 0
+  let bytes = 0
+  onProgress?.(0, ids.length)
+  for (let start = 0; start < ids.length; start += size) {
+    const batch = ids.slice(start, start + size)
+    await database.transaction('rw', database.bookFiles, async () => {
+      const files = await database.bookFiles.bulkGet(batch)
+      for (const file of files) {
+        if (!file) continue
+        removed += 1
+        const fileSize = file.blob?.size
+        if (typeof fileSize === 'number' && Number.isFinite(fileSize)) bytes += fileSize
+      }
+      await database.bookFiles.bulkDelete(batch)
+    })
+    onProgress?.(Math.min(start + size, ids.length), ids.length)
+    if (start + size < ids.length) await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  }
+  return { removed, bytes }
+}
+
 // ---------- reading state ----------
 
 export function emptyReadingState(bookId: string, now: number = Date.now()): ReadingState {

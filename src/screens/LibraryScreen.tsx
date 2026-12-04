@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Button, EmptyState, SegmentedControl } from '@/components/ui'
+import { Button, EmptyState, Notice, SegmentedControl } from '@/components/ui'
 import { db } from '@/db/boundlessDb'
 import { markBookUnread } from '@/db/repo'
 import { useSettings } from '@/hooks/useSettings'
 import StorageNudge from '@/pwa/StorageNudge'
 import BookActionsDialog from '@/library/BookActionsDialog'
-import { BookGrid, BookList, Bookshelf, CurrentlyReadingShelf } from '@/library/BookViews'
+import BulkDeleteDialog from '@/library/BulkDeleteDialog'
+import { formatBytes } from '@/library/formatBytes'
+import RemoveFilesDialog from '@/library/RemoveFilesDialog'
+import { BookGrid, BookList, Bookshelf, CurrentlyReadingShelf, type SelectionControls } from '@/library/BookViews'
 import {
   candidatesFromFiles,
   candidatesFromFolderInput,
@@ -57,6 +60,14 @@ export default function LibraryScreen() {
   const [query, setQuery] = useState('')
   const [tag, setTag] = useState<string | null>(null)
   const [menuItem, setMenuItem] = useState<string | null>(null)
+  // Select mode (delete many books at once).
+  const [selecting, setSelecting] = useState(false)
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
+  // A snapshot taken when the confirm dialog opens: the live library shrinks while books are being deleted,
+  // and the dialog must keep showing what it was asked to delete.
+  const [bulkDelete, setBulkDelete] = useState<{ items: LibraryItem[]; libraryCount: number } | null>(null)
+  const [removeFiles, setRemoveFiles] = useState<LibraryItem[] | null>(null)
+  const [deletedNotice, setDeletedNotice] = useState<string | null>(null)
 
   // / jumps to the search box (like the reader's / opens its search).
   useEffect(() => {
@@ -95,6 +106,57 @@ export default function LibraryScreen() {
   const filtering = query.trim() !== '' || activeTag !== null
   const menuTarget = menuItem ? all.find((i) => i.book.id === menuItem) : undefined
 
+  // --- select mode ---
+  // What is ticked, in library order. Derived from the live library, so a book that disappears (for example
+  // removed by a sync) is never counted or deleted by mistake.
+  const selectedItems = useMemo(() => all.filter((i) => selected.has(i.book.id)), [all, selected])
+  const arrangedIds = useMemo(() => new Set(arranged.map((i) => i.book.id)), [arranged])
+  // Ticked books that the current search/filter is hiding (they would still be deleted).
+  const hiddenSelected = selectedItems.filter((i) => !arrangedIds.has(i.book.id)).length
+
+  const exitSelecting = useCallback(() => {
+    setSelecting(false)
+    setSelected(new Set())
+    setBulkDelete(null)
+    setRemoveFiles(null)
+  }, [])
+  const closeBulkDelete = useCallback(() => setBulkDelete(null), [])
+  const closeRemoveFiles = useCallback(() => setRemoveFiles(null), [])
+
+  // Select mode only makes sense while there are books to select.
+  const selectMode = selecting && all.length > 0
+  const selectionControls: SelectionControls | undefined = selectMode
+    ? {
+        selected,
+        onToggle: (item) =>
+          setSelected((prev) => {
+            const next = new Set(prev)
+            if (!next.delete(item.book.id)) next.add(item.book.id)
+            return next
+          }),
+        onToggleGroup: (group) =>
+          setSelected((prev) => {
+            const next = new Set(prev)
+            if (group.every((i) => next.has(i.book.id))) group.forEach((i) => next.delete(i.book.id))
+            else group.forEach((i) => next.add(i.book.id))
+            return next
+          }),
+      }
+    : undefined
+
+  // Esc leaves select mode (when no dialog is open — the dialog handles its own Esc first).
+  useEffect(() => {
+    if (!selecting) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      const target = e.target instanceof Element ? e.target : null
+      if (target?.closest('input, textarea, select, [role="dialog"]')) return
+      exitSelecting()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selecting, exitSelecting])
+
   async function addFolder() {
     if (supportsDirectoryPicker()) {
       try {
@@ -118,7 +180,7 @@ export default function LibraryScreen() {
           Library
           {all.length > 0 && <span className="ml-2 text-sm font-normal text-muted">{all.length} {all.length === 1 ? 'book' : 'books'}</span>}
         </h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <input
             ref={fileInput}
             type="file"
@@ -152,12 +214,65 @@ export default function LibraryScreen() {
           <Button disabled={importing} onClick={() => void addFolder()}>
             Add folder
           </Button>
+          {all.length > 0 && !selectMode && (
+            <Button
+              onClick={() => {
+                setDeletedNotice(null)
+                setSelecting(true)
+              }}
+            >
+              Select
+            </Button>
+          )}
         </div>
       </div>
 
       <ImportPanel state={importer.state} onCancel={importer.cancel} onDismiss={importer.dismiss} />
 
       <StorageNudge bookCount={all.length} />
+
+      {deletedNotice && (
+        <Notice tone="success">
+          <div className="flex items-start justify-between gap-3">
+            <span>{deletedNotice}</span>
+            <Button onClick={() => setDeletedNotice(null)}>OK</Button>
+          </div>
+        </Notice>
+      )}
+
+      {selectMode && (
+        <div
+          role="toolbar"
+          aria-label="Select books"
+          className="sticky top-14 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-accent bg-surface p-3 shadow md:top-2"
+        >
+          <span className="mr-auto text-sm font-medium" data-testid="select-count">
+            {selectedItems.length} selected
+            {hiddenSelected > 0 && <span className="font-normal text-muted"> ({hiddenSelected} hidden by the search or filter)</span>}
+          </span>
+          <Button disabled={arranged.length === 0 || arranged.every((i) => selected.has(i.book.id))} onClick={() => setSelected(new Set(arranged.map((i) => i.book.id)))}>
+            Select all {arranged.length}
+          </Button>
+          <Button disabled={selectedItems.length === 0} onClick={() => setSelected(new Set())}>
+            Clear
+          </Button>
+          <Button
+            disabled={selectedItems.length === 0}
+            title="Free up space on this device but keep the books, progress and bookmarks"
+            onClick={() => setRemoveFiles(selectedItems)}
+          >
+            Remove files…
+          </Button>
+          <Button
+            variant="danger"
+            disabled={selectedItems.length === 0}
+            onClick={() => setBulkDelete({ items: selectedItems, libraryCount: all.length })}
+          >
+            Delete…
+          </Button>
+          <Button onClick={exitSelecting}>Done</Button>
+        </div>
+      )}
 
       {items !== undefined && all.length === 0 ? (
         <EmptyState icon="📚" title="Your library is empty">
@@ -220,7 +335,7 @@ export default function LibraryScreen() {
               </div>
             )}
 
-            {!filtering && (
+            {!filtering && !selectMode && (
               <CurrentlyReadingShelf items={reading} onMarkUnread={(item) => void markBookUnread(db, item.book.id)} />
             )}
 
@@ -230,11 +345,16 @@ export default function LibraryScreen() {
                 {activeTag ? <> in “{activeTag}”</> : null}.
               </EmptyState>
             ) : settings.libraryViewMode === 'bookshelf' ? (
-              <Bookshelf items={shown} onMenu={(i) => setMenuItem(i.book.id)} />
+              <Bookshelf items={shown} onMenu={(i) => setMenuItem(i.book.id)} selection={selectionControls} />
             ) : settings.libraryViewMode === 'list' ? (
-              <BookList items={shown} onMenu={(i) => setMenuItem(i.book.id)} />
+              <BookList items={shown} onMenu={(i) => setMenuItem(i.book.id)} selection={selectionControls} />
             ) : (
-              <BookGrid items={shown} compact={settings.libraryViewMode === 'compact'} onMenu={(i) => setMenuItem(i.book.id)} />
+              <BookGrid
+                items={shown}
+                compact={settings.libraryViewMode === 'compact'}
+                onMenu={(i) => setMenuItem(i.book.id)}
+                selection={selectionControls}
+              />
             )}
 
             {shown.length < arranged.length && (
@@ -250,6 +370,31 @@ export default function LibraryScreen() {
       )}
 
       {menuTarget && <BookActionsDialog key={menuTarget.book.id} item={menuTarget} allTags={tags} onClose={() => setMenuItem(null)} />}
+
+      {removeFiles && (
+        <RemoveFilesDialog
+          items={removeFiles}
+          onClose={closeRemoveFiles}
+          onRemoved={({ removed, bytes }) => {
+            exitSelecting()
+            setDeletedNotice(
+              `Removed ${removed} ${removed === 1 ? 'file' : 'files'} from this device (freed ${formatBytes(bytes)}). The books are still in your library.`,
+            )
+          }}
+        />
+      )}
+
+      {bulkDelete && (
+        <BulkDeleteDialog
+          items={bulkDelete.items}
+          libraryCount={bulkDelete.libraryCount}
+          onClose={closeBulkDelete}
+          onDeleted={(count) => {
+            exitSelecting()
+            setDeletedNotice(`Deleted ${count} ${count === 1 ? 'book' : 'books'}.`)
+          }}
+        />
+      )}
 
       {dragging && (
         <div

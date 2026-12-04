@@ -50,4 +50,15 @@ describe('importBooks timing', () => {
     expect(result.timings).toBeDefined()
     expect(result.timings!.readMs).toBeGreaterThanOrEqual(0)
   })
+
+  it('reports each step of a book in order, so a stall can be placed', async () => {
+    const db = await freshDb()
+    const seen: (string | undefined)[] = []
+    await importBooks(db, [new File(['Chapter 1\n\nSome text here.'], 'Steps.txt', { type: 'text/plain' })], {
+      onProgress: (p) => {
+        if (p.current === 'Steps.txt' && seen.at(-1) !== p.step) seen.push(p.step)
+      },
+    })
+    expect(seen).toEqual(['reading', 'checksum', 'opening', 'saving'])
+  })
 })

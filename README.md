@@ -2,7 +2,7 @@
 
 A private, **offline-first book reader that runs in your browser** and installs like an app. Import your own **EPUB, TXT and PDF** books, read them in a fast, distraction-free reader, and keep everything on your own device. No account, no tracking, no server.
 
-**Version:** 1.0.0 (all 5 phases built and tested on phone, desktop and tablet) · This is the web rewrite of the Flutter app **Boundless**.
+**Version:** 1.1.0 (all 5 phases built and tested on phone, desktop and tablet; 1.1 adds mass delete and "remove files only") · This is the web rewrite of the Flutter app **Boundless**.
 
 > **What works today:** the app shell, settings, **backup / restore**, the **reader**, the full **library** (import files or whole folders, covers, series shelves, search, collections) and **offline look-ups** (built-in series glossaries plus an installable English dictionary). **Optional cloud sync** through your own Cloudflare account is built too, but stays off until you set it up (see [Cloud sync](#cloud-sync-optional)).
 
@@ -18,6 +18,8 @@ A private, **offline-first book reader that runs in your browser** and installs 
 | **Smart details** | Title, author and series come from the book itself (including Calibre series), otherwise from folders laid out as `Author / Series / Title`, otherwise from the file name (`01 - Title - Author.epub`). Covers are taken from EPUBs (and the first page of PDFs) |
 | **Library views** | Grid, Compact, List, or **Shelves** (Author → Series, in reading order with `#1`, `#2` badges). A **Currently reading** shelf, search (title / author / series), sort (recently opened, title, author, progress) and collection chips. Your view and sort are remembered |
 | **Manage a book** | The ⋯ button: open, edit title/author/series/number, add to collections, mark as unread, delete (its file, cover and progress are removed) |
+| **Delete many books** | **Select** (next to Add folder) turns on select mode: tap books to tick them, **Select all N** ticks everything the current search/collection shows (search an author or series name to clear just that), and in the Shelves view each author and series has its own **Select all**. **Delete…** lists what will go, asks you to confirm (an extra tick from 10 books up), and shows progress. If cloud sync is on it warns you that the books will also be removed from your other devices. 3,000 books clear in about 20 seconds |
+| **Free up space (remove files only)** | In select mode, **Remove files…** takes the stored book files off *this device only*. The books stay in the library with covers, reading progress, bookmarks and collections, nothing is deleted on your other devices, and it tells you how much space it freed. They show “File missing — add it again”; adding the same file later brings your place and bookmarks back |
 | **Look up words** | Select a word or phrase in the book and tap **Look up** (or press `D`, or the book button in the top bar). Built-in series glossaries (Tolkien, A Song of Ice and Fire, Cosmere, Wheel of Time) are shown first, then the English dictionary if you installed one. Tap any word in a definition to look *that* up (← goes back), or type a word |
 | **Dictionary & glossaries** | Settings → Dictionary & glossaries: switch glossaries on/off, remove or restore them, import your own glossary file, install an English dictionary pack (see [Installing the English dictionary](#installing-the-english-dictionary)) |
 | **Reader** | EPUB (with chapters, contents and images), TXT (chapters detected from headings) and PDF. Page-turn reading: tap the right/left side of the screen, swipe, mouse wheel, or keyboard (←/→, PageUp/PageDown, Space) |
@@ -44,7 +46,7 @@ A private, **offline-first book reader that runs in your browser** and installs 
 
 ### Still to do
 
-Version 1.0.0 is the baseline: all five phases are built, and sync has been checked on a phone, a desktop and a tablet. Further changes are tweaks you ask for. [docs/testing-checklist.md](docs/testing-checklist.md) still lists the install, offline, update and reader checks if you want to re-run them.
+Version 1.0.0 was the baseline (1.1.0 adds mass delete, remove-files-only and a live import step readout): all five phases are built, and sync has been checked on a phone, a desktop and a tablet. Further changes are tweaks you ask for. [docs/testing-checklist.md](docs/testing-checklist.md) still lists the install, offline, update and reader checks if you want to re-run them.
 
 ### Known limits of the reader
 
@@ -83,7 +85,7 @@ npm run dev        # open http://localhost:5174
 | Command | What it does |
 |---------|--------------|
 | `npm run dev` | Dev server with live reload |
-| `npm test` | Run the 462 automated tests |
+| `npm test` | Run the 508 automated tests |
 | `npm run build` | Type-check and build the production app (also creates the offline service worker) |
 | `npm run preview` | Serve the production build at http://localhost:4174 — use this to try **install**, **offline** and **updates** |
 | `npm run lint` | Code lint |

@@ -84,7 +84,7 @@ function ReaderLoader({ id }: { id: string }) {
     return (
       <Notice
         title={phase.book.title}
-        body="The book file is not on this device (for example after restoring a backup on a new device). Add the same file again from the Library and your progress and bookmarks will reattach automatically."
+        body="The book file is not on this device (for example after restoring a backup on a new device, or after removing files to free up space). Add the same file again from the Library and your progress and bookmarks will reattach automatically."
       />
     )
   }
