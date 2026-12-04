@@ -326,7 +326,7 @@ CSS variables in `src/index.css` (`:root[data-theme='light'|'dark']`) mapped to 
 
 `vite.config.ts` → `VitePWA`: `registerType: 'prompt'` (new versions wait for the owner — see Phase 5 above), `clientsClaim`, `cleanupOutdatedCaches`, manifest `lang: 'en'`, manifest (standalone, `#17120a` theme colour, 192/512 + maskable icons), Workbox precache of built assets with `navigateFallback: '/index.html'`. Precache includes `.mjs` (the pdf.js worker) and allows files up to 3 MB, so PDFs work offline. It also precaches `glossaries/*.json.gz` (≈ 8 MB, the built-in series glossaries) so they can be installed offline. The dev service worker is **off**; test installability/offline/updates with `npm run build && npm run preview` (Phase 5 verified this in Chrome; real Android still to be tried by the owner).
 
-## 8. Tests (455)
+## 8. Tests (459)
 
 | File | Covers |
 |------|--------|
@@ -390,6 +390,7 @@ Dev: `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `vite-p
 | 2026-12-03 | **Phase 5:** prompt-style service-worker updates + update bar, install capture + Settings → App card, persistent-storage nudge, error boundaries, progressive library rendering (3,000-book check), keyboard-shortcut pass (? sheet, [ ] + - F, library /), accessibility pass (skip link, landmarks, titles, focus, contrast fixes + test), _headers, deploy + testing guides; verified install/offline/update in Chrome; 455 tests; version 0.5.0 |
 | 2026-12-03 | **Phase 4:** cloud sync — `worker/sync-worker.js` (R2 + bearer token + ETag preconditions + CORS), `src/sync/*` (config, AES-GCM envelope, HTTP transport, pull→merge→push engine, single-flight service, auto-sync triggers), Settings → Cloud sync screen, `docs/cloudflare-sync-setup.md`, `scripts/dev-sync-server.mjs`; 367 tests; version 0.4.0 |
 | 2026-12-03 | **Cloudflare go-live:** `worker/wrangler.toml` added; sync Worker `boundless-sync` and R2 bucket `boundless-sync` deployed with Wrangler; token set as a secret; `ALLOWED_ORIGIN` extended to the deployed app (fixed a CORS block); sync and deploy guides rewritten to match; owner workflow documented in AGENTS.md |
+| 2026-12-03 | **Import timing + sync check:** the import summary shows a *Timing details* block (total, time the page was in the background, average per step, slowest book) to find why one phone imported ~100x slower than the PC; importBooks now reports 	otalMs and hiddenMs; 459 tests |
 
 ### Attribution
 

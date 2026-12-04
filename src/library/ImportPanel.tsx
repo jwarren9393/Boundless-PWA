@@ -1,5 +1,5 @@
 import { Button, Notice } from '@/components/ui'
-import type { ImportResult } from './importer'
+import { describeImportTimings, type ImportResult } from './importer'
 import type { ImportState } from './useImporter'
 
 const STATUS_LABEL: Record<ImportResult['status'], string> = {
@@ -63,6 +63,7 @@ export default function ImportPanel({
   if (state.summary) {
     const { counts, results, cancelled } = state.summary
     const problems = results.filter((r) => r.status === 'error' || r.status === 'unsupported')
+    const timingLines = describeImportTimings(state.summary)
     return (
       <div className="space-y-2 rounded-xl border border-border bg-surface p-3" role="status" aria-live="polite" data-testid="import-summary">
         <div className="flex items-start justify-between gap-3">
@@ -76,6 +77,16 @@ export default function ImportPanel({
           </p>
           <Button onClick={onDismiss}>Dismiss</Button>
         </div>
+        {timingLines.length > 0 && (
+          <details className="text-xs text-muted">
+            <summary className="cursor-pointer">Timing details</summary>
+            <ul className="mt-1 space-y-1">
+              {timingLines.map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
+          </details>
+        )}
         {problems.length > 0 && (
           <ul className="space-y-1 text-xs">
             {problems.map((r, i) => (

@@ -25,6 +25,14 @@ export interface ImportCandidate {
   relativePath?: string
 }
 
+/** How long each step took for one file, in milliseconds (shown in the import summary to find slow steps). */
+export interface ImportTimings {
+  readMs: number
+  hashMs: number
+  openMs: number
+  saveMs: number
+}
+
 export interface ImportResult {
   fileName: string
   relativePath?: string
@@ -33,6 +41,8 @@ export interface ImportResult {
   message?: string
   /** True if a cover image was found and saved for this book. */
   hasCover?: boolean
+  /** Time spent per step (only for files that were read). */
+  timings?: ImportTimings
 }
 
 export function formatFromFileName(fileName: string): BookFormat | undefined {
@@ -65,10 +75,20 @@ export async function importBookFile(
   if (!format) return { ...base, status: 'unsupported', message: 'Only EPUB, TXT and PDF files can be added.' }
 
   try {
+    const timings: ImportTimings = { readMs: 0, hashMs: 0, openMs: 0, saveMs: 0 }
+    let mark = performance.now()
+    const lap = (step: keyof ImportTimings) => {
+      const now = performance.now()
+      timings[step] = now - mark
+      mark = now
+    }
+
     const bytes = await file.arrayBuffer()
+    lap('readMs')
     const id = await sha256Hex(bytes)
     const [existingBook, existingFile] = await Promise.all([database.books.get(id), database.bookFiles.get(id)])
-    if (existingBook && existingFile) return { ...base, status: 'exists', book: existingBook }
+    lap('hashMs')
+    if (existingBook && existingFile) return { ...base, status: 'exists', book: existingBook, timings }
 
     const blob = new Blob([bytes], { type: file.type || undefined })
     // Opening the file validates it, reads its metadata and finds its cover.
@@ -81,11 +101,13 @@ export async function importBookFile(
     } finally {
       source.dispose()
     }
+    lap('openMs')
 
     if (existingBook) {
       // Details came from a backup; just bring the file (and a cover) back.
       await attachBookFile(database, id, blob, cover)
-      return { ...base, status: 'reattached', book: existingBook, hasCover: cover !== undefined }
+      lap('saveMs')
+      return { ...base, status: 'reattached', book: existingBook, hasCover: cover !== undefined, timings }
     }
 
     const meta = resolveImportMetadata({ fileName: file.name, relativePath, embedded })
@@ -103,7 +125,8 @@ export async function importBookFile(
       updatedAt: now,
     }
     const saved = await addImportedBook(database, { book: record, blob, cover }, now)
-    return { ...base, status: 'added', book: saved, hasCover: cover !== undefined }
+    lap('saveMs')
+    return { ...base, status: 'added', book: saved, hasCover: cover !== undefined, timings }
   } catch (e) {
     return { ...base, status: 'error', message: describeOpenError(e) }
   }
@@ -124,6 +147,10 @@ export interface ImportSummary {
   results: ImportResult[]
   counts: Record<ImportStatus, number>
   cancelled: boolean
+  /** Wall-clock time of the whole batch (ms). */
+  totalMs?: number
+  /** How long the page was in the background (hidden / screen off) during the batch (ms). */
+  hiddenMs?: number
 }
 
 export interface BatchOptions {
@@ -149,24 +176,78 @@ export async function importBooks(
   const counts = emptyCounts()
   const total = candidates.length
   let cancelled = false
+
+  // Track how long the page is hidden (phone screen off, app in the background): Android can pause
+  // a web page then, which would look like a slow import.
+  const doc = typeof document === 'undefined' ? undefined : document
+  let hiddenMs = 0
+  let hiddenSince: number | null = doc?.visibilityState === 'hidden' ? performance.now() : null
+  const onVisibility = () => {
+    if (doc?.visibilityState === 'hidden') {
+      hiddenSince ??= performance.now()
+    } else if (hiddenSince !== null) {
+      hiddenMs += performance.now() - hiddenSince
+      hiddenSince = null
+    }
+  }
+  doc?.addEventListener('visibilitychange', onVisibility)
+  const started = performance.now()
+
   options.onProgress?.({ done: 0, total, counts: { ...counts } })
-  for (let i = 0; i < total; i++) {
-    if (options.signal?.aborted) {
-      cancelled = true
-      break
+  try {
+    for (let i = 0; i < total; i++) {
+      if (options.signal?.aborted) {
+        cancelled = true
+        break
+      }
+      const candidate = asCandidate(candidates[i])
+      options.onProgress?.({ done: i, total, current: candidate.relativePath ?? candidate.file.name, counts: { ...counts } })
+      if (options.signal?.aborted) {
+        cancelled = true
+        break
+      }
+      const result = await importBookFile(database, candidate, options.now?.())
+      results.push(result)
+      counts[result.status]++
+      // Let the page paint between big files.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
     }
-    const candidate = asCandidate(candidates[i])
-    options.onProgress?.({ done: i, total, current: candidate.relativePath ?? candidate.file.name, counts: { ...counts } })
-    if (options.signal?.aborted) {
-      cancelled = true
-      break
-    }
-    const result = await importBookFile(database, candidate, options.now?.())
-    results.push(result)
-    counts[result.status]++
-    // Let the page paint between big files.
-    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  } finally {
+    doc?.removeEventListener('visibilitychange', onVisibility)
+    if (hiddenSince !== null) hiddenMs += performance.now() - hiddenSince
   }
   options.onProgress?.({ done: results.length, total, counts: { ...counts } })
-  return { results, counts, cancelled }
+  return { results, counts, cancelled, totalMs: performance.now() - started, hiddenMs }
+}
+
+/**
+ * Plain-language timing lines for the import summary: the total, how long the page was in the
+ * background, and the average time per step (so a slow step stands out). Pure, so it can be tested.
+ */
+export function describeImportTimings(summary: Pick<ImportSummary, 'results' | 'totalMs' | 'hiddenMs'>): string[] {
+  const lines: string[] = []
+  if (summary.totalMs !== undefined) lines.push(`Total time: ${formatSeconds(summary.totalMs)}`)
+  if (summary.hiddenMs !== undefined && summary.hiddenMs >= 1000) {
+    lines.push(`The page was in the background for ${formatSeconds(summary.hiddenMs)} of that (screen off or app switched away)`)
+  }
+  const timed = summary.results.filter((r) => r.timings)
+  if (timed.length > 0) {
+    const avg = (pick: keyof ImportTimings) => timed.reduce((sum, r) => sum + (r.timings?.[pick] ?? 0), 0) / timed.length
+    lines.push(
+      `Average per book: reading the file ${Math.round(avg('readMs'))} ms · checksum ${Math.round(avg('hashMs'))} ms · opening and cover ${Math.round(avg('openMs'))} ms · saving ${Math.round(avg('saveMs'))} ms`,
+    )
+    const slowest = timed.reduce((a, b) => (sumTimings(b) > sumTimings(a) ? b : a))
+    lines.push(`Slowest book: ${slowest.relativePath ?? slowest.fileName} (${formatSeconds(sumTimings(slowest))})`)
+  }
+  return lines
+}
+
+function sumTimings(r: ImportResult): number {
+  const t = r.timings
+  return t ? t.readMs + t.hashMs + t.openMs + t.saveMs : 0
+}
+
+function formatSeconds(ms: number): string {
+  const s = Math.round(ms / 1000)
+  return s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`
 }

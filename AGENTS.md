@@ -60,7 +60,7 @@ Header hygiene: bump **Last updated** (and test count) on documents you touch.
 
 **Phase:** Phase 5 built — **all 5 phases done; waiting for the owner's testing** (`docs/testing-checklist.md`), then bump to 1.0.0
 **Last updated:** 2026-12-03
-**Tests:** 455 passing (`npm test`) · `npm run build` and `npm run lint` clean
+**Tests:** 459 passing (`npm test`) · `npm run build` and `npm run lint` clean
 
 **Last agent action:** Built and hand-verified Phase 5. **Updates:** the service worker now runs in "prompt" mode — a new version downloads and waits; a bar says "A new version of Boundless is ready" and **Restart now** switches (hidden inside the reader). **Install:** the browser's install prompt is captured at start-up; Settings → App has an Install button (or per-browser instructions) and the version. **Storage nudge** for unprotected libraries. **Error boundaries** (whole app, plus per screen so the nav survives). **Big libraries:** the library renders 96 books at a time (IntersectionObserver + "Show more"; Shelves pages by whole author); checked with 3,000 generated books. **Keyboard:** one shortcut list (`src/shortcuts.ts`) shown in Settings and the reader's `?` sheet; new keys `[` `]` `+` `-` `F` `?`, library `/` and Esc. **Accessibility:** skip link, nav landmarks, page titles, focus into dialogs/sheets, 4 low-contrast colour tokens fixed and guarded by `src/theme/contrast.test.ts`. **Hosting:** `public/_headers`, `docs/deploy-cloudflare-pages.md`, `docs/testing-checklist.md`. Verified in Chrome on a production build: service worker active, 26/26 precache entries cached, no installability errors, **offline cold start with the server stopped works**, and the full update flow (new build → banner → Restart now → new version, banner gone). **Not verified (no phone / Cloudflare account here):** the Android install flow, iOS, and real Cloudflare sync from Phase 4.
 ### What works today
@@ -92,6 +92,7 @@ Nothing on the roadmap. Remaining work is the owner's testing (`docs/testing-che
 ### Known snags (Phase 4)
 
 - **Sync Worker is live on Cloudflare (2026-12-03).** Worker `boundless-sync` (`https://boundless-sync.jakwanwwarren.workers.dev`), R2 bucket `boundless-sync` bound as `BUCKET`, token stored as the Cloudflare secret `SYNC_TOKEN`, `ALLOWED_ORIGIN` = localhost plus the deployed app. Checked by hand: `/ping` returns 401 without the token and 200 with it; the CORS header echoes the app origin. **Still to confirm:** the first real upload from the deployed app (Settings → Cloud sync → Sync now on `boundless.jakwanwwarren.workers.dev`), and a second device. Before go-live it was tested in-process (fake R2 bucket with the same conditional-write semantics) and through `scripts/dev-sync-server.mjs`.
+- **Android import speed (open, 2026-12-03).** The phone's folder (internal storage) imported about 3 minutes per book; the PC imported 89 EPUBs in about 15 seconds. Cause not yet known. The import summary now has *Timing details* (per-step averages, background time, slowest book). Re-test with a few new files in a new folder, keeping the screen on, and read the numbers. Re-importing books already in the library is fast by design (it skips them), so test with new files.
 - Sync moves **details only**. A new device shows the books as "file missing" until the owner imports the same files (progress is then re-attached automatically).
 - Whole-row last-writer-wins: if two devices read the same book offline, the later *reading-position save* wins as a whole (bookmarks added on the other device in that window are lost for that book). Accepted; same as the backup merge rule.
 - Tombstones are never pruned (tiny; fine for a personal library).
@@ -226,7 +227,7 @@ There are no Android or desktop release builds. The installed app is the website
 ```bash
 npm install
 npm run dev        # http://localhost:5174
-npm test           # vitest (455 tests)
+npm test           # vitest (459 tests)
 npm run build      # tsc -b && vite build  (also generates the service worker)
 npm run preview    # serve the built app at http://localhost:4174 (use this to check install/offline)
 npm run lint       # oxlint

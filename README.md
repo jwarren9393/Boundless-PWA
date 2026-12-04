@@ -83,7 +83,7 @@ npm run dev        # open http://localhost:5174
 | Command | What it does |
 |---------|--------------|
 | `npm run dev` | Dev server with live reload |
-| `npm test` | Run the 455 automated tests |
+| `npm test` | Run the 459 automated tests |
 | `npm run build` | Type-check and build the production app (also creates the offline service worker) |
 | `npm run preview` | Serve the production build at http://localhost:4174 — use this to try **install**, **offline** and **updates** |
 | `npm run lint` | Code lint |
