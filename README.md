@@ -44,7 +44,7 @@ A private, **offline-first book reader that runs in your browser** and installs 
 
 ### Still to do
 
-Nothing is planned beyond **your testing**: [docs/testing-checklist.md](docs/testing-checklist.md) walks through install, offline, updates, Android, the reader, sync and backups. Android install and a real Cloudflare sync have not been tried by the agent (no phone / account here), so those are the most valuable things to check.
+Nothing is planned beyond **your testing**: [docs/testing-checklist.md](docs/testing-checklist.md) walks through install, offline, updates, Android, the reader, sync and backups. Android install has not been tried by the agent (no phone here). The sync Worker is live on Cloudflare, so the first sync from the deployed site and a second device are the most valuable things to check.
 
 ### Known limits of the reader
 
@@ -106,7 +106,7 @@ Series glossaries are adapted from Fictionaries StarDict packs (GFDL 1.3), thems
 
 ### Cloud sync (optional)
 
-Sync is **off** until you do three things: create a free R2 bucket + paste the small Worker script (`worker/sync-worker.js`) into your Cloudflare account, enter its address and your secret token in **Settings → Cloud sync**, and tick **Turn sync on**. The step-by-step guide is [`docs/cloudflare-sync-setup.md`](docs/cloudflare-sync-setup.md).
+Sync is **off** until you do three things: create a free R2 bucket and deploy the small Worker (`worker/sync-worker.js`, with the command-line steps in the guide), enter its address and your secret token in **Settings → Cloud sync**, and tick **Turn sync on**. The step-by-step guide is [`docs/cloudflare-sync-setup.md`](docs/cloudflare-sync-setup.md).
 
 - **What syncs:** library details, reading position, bookmarks, tags, deletions and settings — merged "newest change wins", the same rules as importing a backup. **Not** the book files: on a new device add the same files and your progress attaches.
 - **When it runs:** when the app opens, when you come back to it, when the connection returns, and shortly after you close a book — or press **Sync now**.
@@ -143,7 +143,7 @@ The original Flutter app's docs are kept, read-only, in [`docs/flutter-reference
 1. ✅ **Phase 1** — PWA shell, Dexie database, JSON export/import
 2. ✅ **Phase 2** — Reader engine (smooth pagination, typography/themes, immersive overlay, bookmarks, search)
 3. ✅ **Phase 3** — Library management, offline dictionary, series glossaries
-4. ✅ **Phase 4** — Cloudflare R2 sync (built, dormant until configured; not yet run against a real Cloudflare account)
+4. ✅ **Phase 4** — Cloudflare R2 sync (built; live on Cloudflare since 2026-12-03; first sync from the deployed site to confirm)
 5. ✅ **Phase 5** — Install / offline / update flow, error screens, shortcuts, accessibility, big-library paging, docs (built; awaiting your testing — see the checklist)
 
 ---

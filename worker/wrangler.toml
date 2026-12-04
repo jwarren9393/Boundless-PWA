@@ -1,0 +1,13 @@
+# Cloudflare config for the sync Worker (no secrets in this file).
+# The token is stored separately with: npx wrangler secret put SYNC_TOKEN --name boundless-sync
+
+name = "boundless-sync"
+main = "sync-worker.js"
+compatibility_date = "2026-01-01"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "boundless-sync"
+
+[vars]
+ALLOWED_ORIGIN = "http://localhost:5174,https://boundless.jakwanwwarren.workers.dev"

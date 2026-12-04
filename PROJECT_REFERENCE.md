@@ -35,7 +35,7 @@ Source: `docs/flutter-reference/{AGENTS,PROJECT_REFERENCE,README}.md`.
 | Library browse (cards, progress, tags, series) | `LibraryScreen` | 1 (basic) / 3 (full) | ✅ done |
 | Local persistence (Hive `books_box`, `settings_box`) | Dexie tables | 1 | ✅ done |
 | Metadata export / backup (was Flutter "next" item #3) | JSON export/import, merge/replace | 1 | ✅ done |
-| Cloud sync (Google Drive AppData) | **Replaced** by Cloudflare R2 adapter (Worker + token, optional client-side encryption) | 4 | ✅ built (not yet run against real Cloudflare) |
+| Cloud sync (Google Drive AppData) | **Replaced** by Cloudflare R2 adapter (Worker + token, optional client-side encryption) | 4 | ✅ built; live on Cloudflare since 2026-12-03 (first sync from the deployed app to confirm) |
 | Paginated TXT/EPUB reader, PDF, immersive fullscreen reader, chapter nav | New reader engine | 2 | ✅ done |
 | EPUB parsing: spine order, TOC titles, entity decode, image inlining, CSS stripped | Port of parsing rules (`html_content_utils`, `book_parser_service`) | 2 | ✅ done (plain text + images) |
 | Typography + reader themes | Same ranges; add font family + margins | 2 | ✅ done |
@@ -172,7 +172,7 @@ syncNow (single-flight, │ runSync                                      │    
                         └──────────────────────────────────────────────┘            └─────────────────────────┘
 ```
 
-- **Worker (`worker/sync-worker.js`, plain JS, paste into the Cloudflare dashboard):** `GET /ping` (`{ok, hasLibrary, size}`), `GET /library` (file + `ETag`; 404 `{empty:true}` if nothing yet), `PUT /library` (needs `If-Match` or `If-None-Match: *` else 428; JSON only; ≤ 25 MB; R2 `onlyIf` → 412 on conflict). Every request needs `Authorization: Bearer <SYNC_TOKEN>` (compared as SHA-256 digests in constant time); CORS from `ALLOWED_ORIGIN` (default `*`; preflight needs no token); `ETag` is exposed to the browser. Bindings/vars: `BUCKET` (R2), `SYNC_TOKEN` (secret), optional `ALLOWED_ORIGIN`, `OBJECT_KEY`.
+- **Worker (`worker/sync-worker.js`, plain JS; deployed with `npx wrangler deploy -c worker/wrangler.toml` or pasted into the dashboard):** `GET /ping` (`{ok, hasLibrary, size}`), `GET /library` (file + `ETag`; 404 `{empty:true}` if nothing yet), `PUT /library` (needs `If-Match` or `If-None-Match: *` else 428; JSON only; ≤ 25 MB; R2 `onlyIf` → 412 on conflict). Every request needs `Authorization: Bearer <SYNC_TOKEN>` (compared as SHA-256 digests in constant time); CORS from `ALLOWED_ORIGIN` (default `*`; preflight needs no token); `ETag` is exposed to the browser. Bindings/vars: `BUCKET` (R2), `SYNC_TOKEN` (secret), optional `ALLOWED_ORIGIN`, `OBJECT_KEY`.
 - **What is stored:** one object. No passphrase → an ordinary `boundless-pwa-backup` JSON file (restorable by hand). With a passphrase → envelope `{format:'boundless-pwa-sync-encrypted', version:1, kdf:'PBKDF2-SHA256', iterations, salt, iv, ciphertext}` (AES-256-GCM over the backup JSON; fresh salt+iv per upload; iterations validated 1k–5M on read).
 - **Merge/upload decision:** `mergeIntoLocal` reads local, merges with the cloud snapshot using `mergeSnapshots` (newest `updatedAt` per book / reading-state row / settings; tombstones win unless the book was edited after deletion), writes only if something changed, all in one transaction over `books, readingState, tombstones, kv, bookFiles, covers` (so a deletion also removes that book''s file/cover). Upload happens only if the merged snapshot differs from what was downloaded (`snapshotsEqual`); a brand-new empty device never creates an empty cloud object.
 - **Errors (`SyncError.code`):** `network`, `auth`, `not-found`, `server`, `too-large`, `bad-remote`, `needs-passphrase`, `wrong-passphrase`, `conflict`. Messages are written for the owner. Failures never modify the local library or the cloud object. `syncNow` records `lastSyncedAt / lastError / lastSummary` in the config row and never throws.
@@ -191,7 +191,7 @@ syncNow (single-flight, │ runSync                                      │    
 - **Big libraries** (`library/useProgressiveCount.ts`, `shelves.leadingAuthors`): the library renders 96 items at a time; an `IntersectionObserver` sentinel (re-created after every page) plus a "Show more" button add the next page. The Shelves view pages by *whole authors* so "N books" counts stay true. Changing the search/tag/sort/view resets to page 1. Measured with 3,000 books: DOM nodes 46k → ~3k.
 - **Keyboard shortcuts** (`src/shortcuts.ts` is the single list, shown in Settings and the reader's `?` sheet). Reader additions: `]` `[` chapters, `+` `-` text size, `F` fullscreen, `?`. Library: `/` focuses search, `Esc` clears it.
 - **Accessibility**: skip link, `<nav aria-label="Main">`, `main#main` (focused on route change), per-route `document.title`, `Sheet` moves focus inside when opened (`Modal` already did), `prefers-reduced-motion` respected, and `src/theme/contrast.test.ts` reads `index.css` and requires ≥ 4.5:1 for the text/background/accent pairs in all five themes (this caught and fixed four low-contrast tokens: light `--muted`, light `--accent`, reader-light `--accent`, sepia `--muted`).
-- **Hosting**: `public/_headers` (Cloudflare Pages) = no-cache for `index.html`, `sw.js`, the manifest; immutable for `/assets/*`. Guide: `docs/deploy-cloudflare-pages.md`. Owner checklist: `docs/testing-checklist.md`.
+- **Hosting**: the live app is served by the GitHub-linked Worker `boundless` (`https://boundless.jakwanwwarren.workers.dev`). `public/_headers` holds the Cloudflare Pages cache rules; confirm they apply on the Worker host. Guide: `docs/deploy-cloudflare-pages.md`. `public/_headers` = no-cache for `index.html`, `sw.js`, the manifest; immutable for `/assets/*`. Guide: `docs/deploy-cloudflare-pages.md`. Owner checklist: `docs/testing-checklist.md`.
 - **Verified by hand (Chrome, production build, `npm run preview`)**: service worker registered/active/controlling; 26 precache entries all present in Cache Storage; `Page.getInstallabilityErrors` empty and manifest has no errors; with the preview server **stopped**, a hard load of `/settings/sync` rendered from cache (offline start); rebuilt as a new version → banner appeared → *Restart now* → new version active, banner gone. **Not verifiable here:** the Android install flow and the real `beforeinstallprompt` UI (this PC's embedded browser doesn't fire it).
 
 ## 4. Data model
@@ -280,7 +280,8 @@ Boundless-PWA/
 ├── worker/                        # the deployable Cloudflare Worker (plain JS, no build)
 │   ├── sync-worker.js (+ .d.ts)   #   paste-into-dashboard sync Worker
 │   ├── fake-r2.js (+ .d.ts)       #   in-memory bucket for tests / dev server (NOT deployed)
-│   └── wrangler.toml.example      #   optional CLI deploy config
+│   ├── wrangler.toml              #   live Wrangler config for the deployed Worker (no secrets)
+│   └── wrangler.toml.example      #   template for the same config
 ├── docs/cloudflare-sync-setup.md  # beginner setup guide for the owner
 ├── docs/deploy-cloudflare-pages.md · docs/testing-checklist.md   # Phase 5: hosting guide + owner's test list
 ├── public/  (+ _headers: Cloudflare Pages cache rules)
@@ -388,6 +389,7 @@ Dev: `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `vite-p
 | 2026-12-02 | **Phase 3:** `quickImport` → `importer` (batch, folder, drag-drop, metadata, covers, progress/cancel); Grid/Compact/List/Shelves views, Currently reading, search, sort, collections, edit details, mark unread, delete; Dexie schema v2; bundled series glossaries (auto-seeded, opt-out, custom import); installable English dictionary pack + `scripts/convert-dictionary.mjs`; reader look-up sheet (selection chip, `D`, nested taps, back-stack, typed look-up); 292 tests; version 0.3.0 |
 | 2026-12-03 | **Phase 5:** prompt-style service-worker updates + update bar, install capture + Settings → App card, persistent-storage nudge, error boundaries, progressive library rendering (3,000-book check), keyboard-shortcut pass (? sheet, [ ] + - F, library /), accessibility pass (skip link, landmarks, titles, focus, contrast fixes + test), _headers, deploy + testing guides; verified install/offline/update in Chrome; 455 tests; version 0.5.0 |
 | 2026-12-03 | **Phase 4:** cloud sync — `worker/sync-worker.js` (R2 + bearer token + ETag preconditions + CORS), `src/sync/*` (config, AES-GCM envelope, HTTP transport, pull→merge→push engine, single-flight service, auto-sync triggers), Settings → Cloud sync screen, `docs/cloudflare-sync-setup.md`, `scripts/dev-sync-server.mjs`; 367 tests; version 0.4.0 |
+| 2026-12-03 | **Cloudflare go-live:** `worker/wrangler.toml` added; sync Worker `boundless-sync` and R2 bucket `boundless-sync` deployed with Wrangler; token set as a secret; `ALLOWED_ORIGIN` extended to the deployed app (fixed a CORS block); sync and deploy guides rewritten to match; owner workflow documented in AGENTS.md |
 
 ### Attribution
 

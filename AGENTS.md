@@ -26,7 +26,7 @@
 | Platforms | Any modern browser; installable to desktop / Android home screen |
 | Version | `0.5.0` (Phase 5 built; becomes `1.0.0` after the owner's testing) |
 | GitHub | `https://github.com/jwarren9393/Boundless-PWA` (**private**) |
-| Hosting plan | Cloudflare Pages (static) — optional Worker + R2 later for sync |
+| Hosting plan | Cloudflare Workers: the app is served by the GitHub-linked `boundless` Worker (`https://boundless.jakwanwwarren.workers.dev`); sync = Worker `boundless-sync` + R2 bucket `boundless-sync` (live since 2026-12-03) |
 
 **Core value:** one offline-first reader for **books the owner imports** — EPUB, TXT, PDF — with a fast, smooth reader, a well-organised library, an offline dictionary with series glossaries, and backup/sync that never needs a Boundless server.
 
@@ -91,7 +91,7 @@ Nothing on the roadmap. Remaining work is the owner's testing (`docs/testing-che
 
 ### Known snags (Phase 4)
 
-- **Sync has not been run against real Cloudflare yet.** The Worker is tested in-process (18 tests, fake R2 bucket with the same conditional-write semantics) and by hand through `scripts/dev-sync-server.mjs`. R2 ETag/`onlyIf` behaviour on the real service is per Cloudflare's docs but unverified until the owner creates the bucket — expect to check the first real sync (Settings → Test connection, then Sync now).
+- **Sync Worker is live on Cloudflare (2026-12-03).** Worker `boundless-sync` (`https://boundless-sync.jakwanwwarren.workers.dev`), R2 bucket `boundless-sync` bound as `BUCKET`, token stored as the Cloudflare secret `SYNC_TOKEN`, `ALLOWED_ORIGIN` = localhost plus the deployed app. Checked by hand: `/ping` returns 401 without the token and 200 with it; the CORS header echoes the app origin. **Still to confirm:** the first real upload from the deployed app (Settings → Cloud sync → Sync now on `boundless.jakwanwwarren.workers.dev`), and a second device. Before go-live it was tested in-process (fake R2 bucket with the same conditional-write semantics) and through `scripts/dev-sync-server.mjs`.
 - Sync moves **details only**. A new device shows the books as "file missing" until the owner imports the same files (progress is then re-attached automatically).
 - Whole-row last-writer-wins: if two devices read the same book offline, the later *reading-position save* wins as a whole (bookmarks added on the other device in that window are lost for that book). Accepted; same as the backup merge rule.
 - Tombstones are never pruned (tiny; fine for a personal library).
@@ -143,7 +143,7 @@ Pause after each phase and summarize before moving on.
 - [x] Reuses `LibrarySnapshot` + `mergeSnapshots` from Phase 1 (same rules as backup merge)
 - [x] Disabled by default; nothing runs or is uploaded until configured and enabled (`syncNow` returns `dormant` without touching the network — tested)
 - [x] Copy-paste Worker script + setup notes (`docs/cloudflare-sync-setup.md`, `worker/wrangler.toml.example`)
-- [ ] First run against a real Cloudflare account (owner action; see snags)
+- [x] First real Cloudflare deploy (2026-12-03, via Wrangler): Worker and bucket live, token set, CORS fixed. First sync from the deployed app: owner to confirm
 
 ### Phase 5 — PWA installability, offline check, polish, testing — **DONE (2026-12-03)**
 
@@ -204,8 +204,22 @@ Pause after each phase and summarize before moving on.
 | 2026-12-03 | `Sheet` focuses itself on open but does **not** restore focus on close | A focused menu button would turn the reader's Space key into "click that button" |
 | 2026-12-03 | `public/_headers` for Cloudflare Pages: `index.html`/`sw.js`/manifest `no-cache`, `/assets/*` immutable | The hashed assets cache forever while a new version is still noticed |
 | 2026-12-03 | The Worker is **plain JS** (`worker/sync-worker.js`, no build) with hand-written `.d.ts` so tests can import it; `worker/fake-r2.js` is a test/dev-only in-memory bucket. Tests run the real Worker in-process via an injected `fetch` | Owner can paste the file straight into the Cloudflare dashboard; the code that ships is the code that is tested |
+| 2026-12-03 | Sync Worker deployed with **Wrangler** from `worker/wrangler.toml` (committed, no secrets); the token is a Cloudflare secret set with `wrangler secret put`; `ALLOWED_ORIGIN` lists every address the app is opened from (localhost and the deployed `boundless` Worker) | One command redeploys; the token survives redeploys; a missing origin is the most common sync failure |
+| 2026-12-03 | The app is hosted by the GitHub-linked Worker `boundless` (workers.dev), in the same Cloudflare account as sync | One account instead of two; the Pages guide stays as an alternative |
 
 ---
+
+## Owner's workflow (how to ship)
+
+The owner works like a Flutter project, except the "build" is the website:
+
+1. Ask the agent for the change. It runs `npm test` and `npm run build`.
+2. Test on `http://localhost:5174` (`npm run dev`), or the production build with `npm run preview` (install, offline and update checks).
+3. Ask the agent to commit and push to `main`.
+4. The push is the release: the `boundless` Worker (linked to GitHub) publishes the site. **Confirm this after each push** in the Worker's Deployments list (`npx wrangler deployments list --name boundless`). Not yet confirmed as of 2026-12-03.
+5. Installed copies (phone, desktop) show the "new version ready" bar; the owner presses **Restart now**.
+
+There are no Android or desktop release builds. The installed app is the website. The sync Worker is deployed by hand, not by the GitHub link: `npx wrangler deploy -c worker/wrangler.toml` (only needed when `worker/` changes or `ALLOWED_ORIGIN` changes).
 
 ## Key commands
 
@@ -216,6 +230,10 @@ npm test           # vitest (455 tests)
 npm run build      # tsc -b && vite build  (also generates the service worker)
 npm run preview    # serve the built app at http://localhost:4174 (use this to check install/offline)
 npm run lint       # oxlint
+# deploy the live sync Worker (after `npx wrangler login` once per PC; token is a secret and survives redeploys):
+npx wrangler deploy -c worker/wrangler.toml
+# set or rotate the sync token (never put it in a file):
+npx wrangler secret put SYNC_TOKEN --name boundless-sync
 # try cloud sync on this PC without Cloudflare (real Worker script + fake bucket; token "dev-token"):
 node scripts/dev-sync-server.mjs   # http://localhost:8787 — then `npm run dev -- --host` and open localhost:5174 AND http://<LAN-IP>:5174 as two "devices"
 # make an installable dictionary pack from the Flutter database (Node 22+):
@@ -232,6 +250,7 @@ node scripts/convert-dictionary.mjs "..\Boundless\assets\dictionary\boundless-di
 - happy-dom tests cannot do real layout; reader layout was verified by hand in Chrome. Re-check by hand after changing `TextReader.tsx` / reader CSS.
 - Flutter original (read-only, do not touch): `C:\Users\Jay\Git and Cursor\Git Repos\Boundless`
 - Shell is PowerShell: chain commands with `;`, not `&&`.
+- Cloudflare: `npx wrangler login` done on this PC on 2026-12-03 (Wrangler 4.171.0 via `npx`). The Cloudflare MCP server is connected in Cursor through a user-level config (`C:\Users\Jay\.cursor\mcp.json`), so nothing Cloudflare-related is in the repo. Cloudflare secrets cannot be read back; the token lives in the owner's password manager and in each device's browser.
 
 ---
 

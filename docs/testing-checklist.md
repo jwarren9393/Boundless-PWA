@@ -9,7 +9,7 @@ npm run build
 npm run preview      # then open http://localhost:4174 in Chrome or Edge
 ```
 
-(Or the deployed `https://…pages.dev` address — see [`deploy-cloudflare-pages.md`](deploy-cloudflare-pages.md).) The dev server (`npm run dev`) deliberately has no offline support, so it can't be used for sections A and B.
+(Or the deployed site `https://boundless.jakwanwwarren.workers.dev` — see [`deploy-cloudflare-pages.md`](deploy-cloudflare-pages.md).) The dev server (`npm run dev`) deliberately has no offline support, so it can't be used for sections A and B.
 
 Have a few real books handy: one EPUB (ideally with a series), one TXT, one PDF, and a folder of several books.
 
