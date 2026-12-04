@@ -19,6 +19,7 @@ describe('installHelp', () => {
   it('gives platform-specific instructions', () => {
     expect(installHelp('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)')).toContain('Add to Home Screen')
     expect(installHelp('Mozilla/5.0 (Linux; Android 14) Chrome/120')).toContain('On Android')
+    expect(installHelp('Mozilla/5.0 (Linux; Android 14) Chrome/120')).toContain('Brave and other browsers only add a home-screen shortcut')
     expect(installHelp('Mozilla/5.0 Chrome/120 Safari/537 Edg/120')).toContain('Edge')
     expect(installHelp('Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537')).toContain('In Chrome')
     expect(installHelp('Mozilla/5.0 (X11; Linux) Gecko/20100101 Firefox/120')).toContain('Firefox')

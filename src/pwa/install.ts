@@ -73,7 +73,11 @@ export async function promptInstall(): Promise<'accepted' | 'dismissed' | 'unava
 export function installHelp(userAgent: string): string {
   const ua = userAgent.toLowerCase()
   if (/iphone|ipad|ipod/.test(ua)) return 'On iPhone/iPad: tap the Share button in Safari, then “Add to Home Screen”.'
-  if (/android/.test(ua)) return 'On Android: open the browser menu (⋮) and choose “Install app” (or “Add to Home screen”).'
+  // Only Chrome (with Google Play services) and Samsung Internet add an app-drawer entry on Android.
+  // Brave and other browsers only pin a browser-badged home-screen shortcut.
+  if (/android/.test(ua)) {
+    return 'On Android, use Chrome for an app-drawer install: open Boundless in Chrome, then the menu (⋮) → “Install app”. Brave and other browsers only add a home-screen shortcut.'
+  }
   if (/edg\//.test(ua)) return 'In Edge: open the menu (…) → Apps → “Install this site as an app”, or use the install icon in the address bar.'
   if (/chrome|crios|chromium/.test(ua)) return 'In Chrome: use the install icon at the right end of the address bar, or the menu (⋮) → “Install Boundless…”.'
   return 'Look for “Install” or “Add to Home Screen” in your browser’s menu. (Firefox on desktop cannot install web apps.)'
