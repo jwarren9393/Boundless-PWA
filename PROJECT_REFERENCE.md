@@ -365,7 +365,7 @@ CSS variables in `src/index.css` (`:root[data-theme='light'|'dark']`) mapped to 
 | `src/library/progressive.test.tsx` (10) | `useProgressiveCount` (page size, show more, reset on a new search but not on list changes), `leadingAuthors`, 5,000-book search/sort/group speed guard |
 | `src/dev/demoData.test.ts` (2) | Bulk test-book generator; add/remove leaves the demo books alone |
 | `src/components/ErrorBoundary.test.tsx` (6) | Fallback UI, Try again, chunk-load hint, `resetKey`, route change clears a crash while the nav keeps working |
-| `src/pwa/pwa.test.tsx` (13) | `installHelp`, install-prompt capture (once only, dismissed, `appinstalled`), update store + `UpdateBanner` (hidden while reading), `StorageNudge` (all branches) |
+| `src/pwa/pwa.test.tsx` (12) | `installHelp`, install-prompt capture (once only, dismissed, `appinstalled`), update store + `UpdateBanner` (hidden while reading), `StorageNudge` (all branches) |
 | `src/shortcuts.test.tsx` (5) | Shortcut data sanity, `ShortcutList`, `ShortcutsSheet` focus + Esc, `Sheet` focus rules |
 | `src/App.test.tsx` (5) | Routes render (titles, skip link, nav landmark, Settings App + shortcuts cards), unknown address → library, missing book doesn't crash, library `/` shortcut |
 

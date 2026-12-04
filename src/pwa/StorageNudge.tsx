@@ -63,18 +63,21 @@ export default function StorageNudge({ bookCount }: { bookCount: number }) {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-panel p-3 text-sm" role="status" data-testid="storage-nudge">
-      <p className="min-w-0 flex-1">
+    // Text on its own line, buttons below it: on a phone the message gets the full width instead of a narrow column.
+    <div className="flex flex-col gap-3 rounded-xl border border-border bg-panel p-3 text-sm sm:flex-row sm:items-center" role="status" data-testid="storage-nudge">
+      <p className="sm:min-w-0 sm:flex-1">
         {denied
           ? 'The browser did not grant protection this time (some browsers only allow it for installed apps or sites you use often). Keep a backup too: Settings → Backup & restore.'
           : 'Your library lives in this browser. If the device runs very low on space, the browser may clear it. Protect it so that cannot happen.'}
       </p>
-      {!denied && (
-        <Button variant="primary" onClick={() => void protect()}>
-          Protect my library
-        </Button>
-      )}
-      <Button onClick={dismiss}>{denied ? 'OK' : 'Not now'}</Button>
+      <div className="flex flex-wrap gap-2">
+        {!denied && (
+          <Button variant="primary" onClick={() => void protect()}>
+            Protect my library
+          </Button>
+        )}
+        <Button onClick={dismiss}>{denied ? 'OK' : 'Not now'}</Button>
+      </div>
     </div>
   )
 }
