@@ -4,11 +4,11 @@ You need an `https://` address to **install Boundless on your phone** (Android n
 
 ## Your current setup
 
-Your app is already online at **`https://boundless.jakwanwwarren.workers.dev`**. It is served by the Cloudflare Worker named `boundless`, which is linked to your GitHub repo `jwarren9393/Boundless-PWA`.
+Your app is already online at **`https://boundless.<your-account>.workers.dev`**. It is served by the Cloudflare Worker named `boundless`, which is linked to your GitHub repo [`jwarren9393/Boundless`](https://github.com/jwarren9393/Boundless).
 
 - **Pushing to GitHub** is how you release. If the link deploys automatically, the live site updates a minute or two after the push. This is the step we are confirming. Check the Worker's **Deployments** list in the Cloudflare dashboard, or run `npx wrangler deployments list --name boundless`, to see each deploy.
 - **Do not delete the `boundless` Worker.** It is your live app.
-- If you ever change that address, add the new one to `ALLOWED_ORIGIN` in `worker/wrangler.toml` so cloud sync still works (see [`cloudflare-sync-setup.md`](cloudflare-sync-setup.md)).
+- If you ever change that address, add the new one to `worker/allowed-origins.local` and run `npm run deploy:sync` so cloud sync still works (see [`cloudflare-sync-setup.md`](cloudflare-sync-setup.md)).
 
 ## Install it
 
@@ -41,5 +41,5 @@ Only needed if you ever want a second site or to replace the current one. The bu
 | Build fails with a Node version error | Set `NODE_VERSION` to `22` (or higher) for the build, then redeploy. |
 | Phone says "Add to Home screen" but not "Install app" | You are on `http://`, or the service worker has not finished installing. Open the `https://` address and wait a few seconds online first. |
 | The live site still shows the old version after a push | Wait a couple of minutes, then press **Restart now** in the update bar, or close all Boundless windows and reopen. Check the deployments list (see above) to confirm the push deployed. |
-| Cloud sync says "Could not reach the sync server" on the live site | The site's address is missing from `ALLOWED_ORIGIN` (see the sync guide). |
+| Cloud sync says "Could not reach the sync server" on the live site | The site's address is missing from `ALLOWED_ORIGIN` — add it to `worker/allowed-origins.local` and run `npm run deploy:sync` (see the sync guide). |
 | Something looks broken after an update | Reload once. If it persists, export a backup first (Settings → Backup & restore), then clear the site's data in the browser and import the backup. |

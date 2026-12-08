@@ -1,4 +1,6 @@
 # Cloudflare config for the sync Worker (no secrets in this file).
+# Deploy:  npm run deploy:sync
+#   (reads worker/allowed-origins.local for your live app URL — see example file)
 # The token is stored separately with: npx wrangler secret put SYNC_TOKEN --name boundless-sync
 
 name = "boundless-sync"
@@ -9,5 +11,6 @@ compatibility_date = "2026-01-01"
 binding = "BUCKET"
 bucket_name = "boundless-sync"
 
-[vars]
-ALLOWED_ORIGIN = "http://localhost:5174,https://boundless.jakwanwwarren.workers.dev"
+# ALLOWED_ORIGIN is set at deploy time from worker/allowed-origins.local
+# (or localhost-only if that file is missing). Do not put your personal
+# workers.dev subdomain in this committed file.

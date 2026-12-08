@@ -1,0 +1,12 @@
+# Copy this file to: worker/allowed-origins.local
+# (that file is gitignored — it stays on your computer only)
+#
+# One origin per line. Include your live Boundless app URL plus local dev/preview.
+# Example:
+# https://boundless.<your-account>.workers.dev
+# http://localhost:5174
+# http://localhost:4174
+
+https://boundless.<your-account>.workers.dev
+http://localhost:5174
+http://localhost:4174

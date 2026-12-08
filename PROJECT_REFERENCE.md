@@ -4,7 +4,7 @@
 >
 > **Status and roadmap:** [`AGENTS.md`](AGENTS.md) · **User guide:** [`README.md`](README.md)
 >
-> **Last updated:** 2026-12-04 · **Version:** `1.2.0` (1.0.0 = baseline after Phase 5; 1.1.0 = mass delete / remove files; 1.2.0 = themes, fonts, sorts) · **Tests:** 702
+> **Last updated:** 2026-12-07 · **Version:** `1.2.0` (1.0.0 = baseline after Phase 5; 1.1.0 = mass delete / remove files; 1.2.0 = themes, fonts, sorts) · **Tests:** 702
 
 ---
 
@@ -15,16 +15,17 @@
 | Name | Boundless PWA |
 | Purpose | Personal offline-first reader for imported EPUB / TXT / PDF books |
 | Stack | React 19, TypeScript 7, Vite 8, Tailwind CSS 4 (`@tailwindcss/vite`), `vite-plugin-pwa` 2, Dexie 4 (+ `dexie-react-hooks`), React Router 7, `jszip` (EPUB), `pdfjs-dist` (PDF, lazy), Vitest 5, `fake-indexeddb` + `happy-dom` + Testing Library (tests), oxlint |
-| Source of behaviour | The Flutter app docs in [`docs/flutter-reference/`](docs/flutter-reference/) (read-only) |
+| Source of behaviour | Feature matrix below (the old Flutter app is archived locally outside this repo) |
 | Persistence | IndexedDB via Dexie (database `boundless_pwa`). No server. |
 | Sync | JSON backup · Cloudflare R2 via an owner-deployed Worker (Phase 4, built; dormant until configured) |
+| GitHub | [`jwarren9393/Boundless`](https://github.com/jwarren9393/Boundless) (public) |
 | Dev / preview ports | 5174 / 4174 |
 
 ---
 
 ## 2. Feature carry-over matrix (Flutter → PWA)
 
-Source: `docs/flutter-reference/{AGENTS,PROJECT_REFERENCE,README}.md`.
+The matrix records what the archived Flutter app did and how the PWA covers it.
 
 ### Keep (rebuilt for the web)
 
@@ -176,7 +177,7 @@ syncNow (single-flight, │ runSync                                      │    
                         └──────────────────────────────────────────────┘            └─────────────────────────┘
 ```
 
-- **Worker (`worker/sync-worker.js`, plain JS; deployed with `npx wrangler deploy -c worker/wrangler.toml` or pasted into the dashboard):** `GET /ping` (`{ok, hasLibrary, size}`), `GET /library` (file + `ETag`; 404 `{empty:true}` if nothing yet), `PUT /library` (needs `If-Match` or `If-None-Match: *` else 428; JSON only; ≤ 25 MB; R2 `onlyIf` → 412 on conflict). Every request needs `Authorization: Bearer <SYNC_TOKEN>` (compared as SHA-256 digests in constant time); CORS from `ALLOWED_ORIGIN` (default `*`; preflight needs no token); `ETag` is exposed to the browser. Bindings/vars: `BUCKET` (R2), `SYNC_TOKEN` (secret), optional `ALLOWED_ORIGIN`, `OBJECT_KEY`.
+- **Worker (`worker/sync-worker.js`, plain JS; deployed with `npm run deploy:sync` or pasted into the dashboard):** `GET /ping` (`{ok, hasLibrary, size}`), `GET /library` (file + `ETag`; 404 `{empty:true}` if nothing yet), `PUT /library` (needs `If-Match` or `If-None-Match: *` else 428; JSON only; ≤ 25 MB; R2 `onlyIf` → 412 on conflict). Every request needs `Authorization: Bearer <SYNC_TOKEN>` (compared as SHA-256 digests in constant time); CORS from `ALLOWED_ORIGIN` (injected at deploy from gitignored `worker/allowed-origins.local`; preflight needs no token); `ETag` is exposed to the browser. Bindings/vars: `BUCKET` (R2), `SYNC_TOKEN` (secret), optional `ALLOWED_ORIGIN`, `OBJECT_KEY`.
 - **What is stored:** one object. No passphrase → an ordinary `boundless-pwa-backup` JSON file (restorable by hand). With a passphrase → envelope `{format:'boundless-pwa-sync-encrypted', version:1, kdf:'PBKDF2-SHA256', iterations, salt, iv, ciphertext}` (AES-256-GCM over the backup JSON; fresh salt+iv per upload; iterations validated 1k–5M on read).
 - **Merge/upload decision:** `mergeIntoLocal` reads local, merges with the cloud snapshot using `mergeSnapshots` (newest `updatedAt` per book / reading-state row / settings; tombstones win unless the book was edited after deletion), writes only if something changed, all in one transaction over `books, readingState, tombstones, kv, bookFiles, covers` (so a deletion also removes that book''s file/cover). Upload happens only if the merged snapshot differs from what was downloaded (`snapshotsEqual`); a brand-new empty device never creates an empty cloud object.
 - **Errors (`SyncError.code`):** `network`, `auth`, `not-found`, `server`, `too-large`, `bad-remote`, `needs-passphrase`, `wrong-passphrase`, `conflict`. Messages are written for the owner. Failures never modify the local library or the cloud object. `syncNow` records `lastSyncedAt / lastError / lastSummary` in the config row and never throws.
@@ -195,7 +196,7 @@ syncNow (single-flight, │ runSync                                      │    
 - **Big libraries** (`library/useProgressiveCount.ts`, `shelves.leadingAuthors`): the library renders 96 items at a time; an `IntersectionObserver` sentinel (re-created after every page) plus a "Show more" button add the next page. The Shelves view pages by *whole authors* so "N books" counts stay true. Changing the search/tag/sort/view resets to page 1. Measured with 3,000 books: DOM nodes 46k → ~3k.
 - **Keyboard shortcuts** (`src/shortcuts.ts` is the single list, shown in Settings and the reader's `?` sheet). Reader additions: `]` `[` chapters, `+` `-` text size, `F` fullscreen, `?`. Library: `/` focuses search, `Esc` clears it.
 - **Accessibility**: skip link, `<nav aria-label="Main">`, `main#main` (focused on route change), per-route `document.title`, `Sheet` moves focus inside when opened (`Modal` already did), `prefers-reduced-motion` respected, and `src/theme/contrast.test.ts` reads `index.css` and requires ≥ 4.5:1 for the text/background/accent pairs in all 19 palettes (9 app + 11 reader themes, minus the shared names) (this caught and fixed four low-contrast tokens: light `--muted`, light `--accent`, reader-light `--accent`, sepia `--muted`).
-- **Hosting**: the live app is served by the GitHub-linked Worker `boundless` (`https://boundless.jakwanwwarren.workers.dev`). `public/_headers` holds the Cloudflare Pages cache rules; confirm they apply on the Worker host. Guide: `docs/deploy-cloudflare-pages.md`. `public/_headers` = no-cache for `index.html`, `sw.js`, the manifest; immutable for `/assets/*`. Guide: `docs/deploy-cloudflare-pages.md`. Owner checklist: `docs/testing-checklist.md`.
+- **Hosting**: the live app is served by the GitHub-linked Worker `boundless` (`https://boundless.<your-account>.workers.dev`). `public/_headers` holds the Cloudflare Pages cache rules; confirm they apply on the Worker host. Guide: `docs/deploy-cloudflare-pages.md`. `public/_headers` = no-cache for `index.html`, `sw.js`, the manifest; immutable for `/assets/*`. Owner checklist: `docs/testing-checklist.md`. Sync CORS origins stay in gitignored `worker/allowed-origins.local` and are applied with `npm run deploy:sync`.
 - **Verified by hand (Chrome, production build, `npm run preview`)**: service worker registered/active/controlling; 26 precache entries all present in Cache Storage; `Page.getInstallabilityErrors` empty and manifest has no errors; with the preview server **stopped**, a hard load of `/settings/sync` rendered from cache (offline start); rebuilt as a new version → banner appeared → *Restart now* → new version active, banner gone. **Not verifiable here:** the Android install flow and the real `beforeinstallprompt` UI (this PC's embedded browser doesn't fire it).
 
 ## 4. Data model
@@ -273,18 +274,19 @@ AppSettings  { themeMode: system|light|dark|mist|sakura|midnight|forest|slate|pl
 ## 5. File tree (through Phase 5)
 
 ```
-Boundless-PWA/
+Boundless/
 ├── AGENTS.md  PROJECT_REFERENCE.md  README.md
-├── docs/flutter-reference/        # read-only copy of the Flutter app's docs
 ├── index.html                     # theme-before-paint script, manifest meta
 ├── vite.config.ts                 # React, Tailwind, PWA manifest/workbox, Vitest config
 ├── tsconfig*.json  .oxlintrc.json  package.json
-├── scripts/convert-dictionary.mjs # Flutter dictionary SQLite → installable .ndjson.gz pack (Node 22+)
+├── scripts/convert-dictionary.mjs # dictionary SQLite → installable .ndjson.gz pack (Node 22+)
 ├── scripts/dev-sync-server.mjs    # real Worker + fake in-memory R2 on http://localhost:8787 (dev only)
 ├── worker/                        # the deployable Cloudflare Worker (plain JS, no build)
 │   ├── sync-worker.js (+ .d.ts)   #   paste-into-dashboard sync Worker
 │   ├── fake-r2.js (+ .d.ts)       #   in-memory bucket for tests / dev server (NOT deployed)
-│   ├── wrangler.toml              #   live Wrangler config for the deployed Worker (no secrets)
+│   ├── deploy-sync.mjs            #   npm run deploy:sync — injects ALLOWED_ORIGIN from local file
+│   ├── allowed-origins.local.example  # template for the gitignored local allow-list
+│   ├── wrangler.toml              #   live Wrangler config (no secrets / no personal hostnames)
 │   └── wrangler.toml.example      #   template for the same config
 ├── docs/cloudflare-sync-setup.md  # beginner setup guide for the owner
 ├── docs/deploy-cloudflare-pages.md · docs/testing-checklist.md   # Phase 5: hosting guide + owner's test list
@@ -403,9 +405,10 @@ Dev: `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `vite-p
 
 | Date | Change |
 |------|--------|
-| 2026-12-01 | Project created. Flutter docs moved to `docs/flutter-reference/`; new `AGENTS.md` / `PROJECT_REFERENCE.md` / `README.md` with 5-phase roadmap |
+| 2026-12-01 | Project created. New `AGENTS.md` / `PROJECT_REFERENCE.md` / `README.md` with 5-phase roadmap |
 | 2026-12-01 | **Phase 1:** Vite + React + TS + Tailwind + PWA + Dexie + Vitest scaffold; app shell + theming; Dexie schema v1; `LibrarySnapshot` merge/apply; JSON backup export/import (merge/replace/preview/validation); 51 tests |
-| 2026-12-02 | Git initialised; private GitHub repo `jwarren9393/Boundless-PWA` created and Phase 1 pushed |
+| 2026-12-02 | Git initialised; GitHub repo created (later renamed to public `jwarren9393/Boundless`) and Phase 1 pushed |
+| 2026-12-07 | **Public-repo hygiene:** scrubbed personal `workers.dev` hostnames; `npm run deploy:sync` + gitignored `worker/allowed-origins.local`; removed `.vitest` output and `docs/flutter-reference/`; hardened `.gitignore` |
 | 2026-12-02 | **Phase 2:** reader engine — TXT/EPUB/PDF parsers, section-based CSS-column pagination, typography + light/sepia/dark reader themes, fixed overlay menu, bookmarks, in-book search, contents sheet, minimal "Add books" picker, font family + margin settings; 171 tests |
 | 2026-12-02 | **Phase 3:** `quickImport` → `importer` (batch, folder, drag-drop, metadata, covers, progress/cancel); Grid/Compact/List/Shelves views, Currently reading, search, sort, collections, edit details, mark unread, delete; Dexie schema v2; bundled series glossaries (auto-seeded, opt-out, custom import); installable English dictionary pack + `scripts/convert-dictionary.mjs`; reader look-up sheet (selection chip, `D`, nested taps, back-stack, typed look-up); 292 tests; version 0.3.0 |
 | 2026-12-03 | **Phase 5:** prompt-style service-worker updates + update bar, install capture + Settings → App card, persistent-storage nudge, error boundaries, progressive library rendering (3,000-book check), keyboard-shortcut pass (? sheet, [ ] + - F, library /), accessibility pass (skip link, landmarks, titles, focus, contrast fixes + test), _headers, deploy + testing guides; verified install/offline/update in Chrome; 455 tests; version 0.5.0 |

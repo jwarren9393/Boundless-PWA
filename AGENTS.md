@@ -5,7 +5,7 @@
 >
 > **Three living documents** must stay current after meaningful work:
 >
-> 1. **`AGENTS.md`** (this file) — protocol, status, roadmap, machine notes
+> 1. **`AGENTS.md`** (this file) — protocol, status, roadmap, agent notes
 > 2. **`PROJECT_REFERENCE.md`** — technical encyclopedia (architecture, data model, file tree, tests, changelog)
 > 3. **`README.md`** — user-facing feature catalog and how to run it
 >
@@ -16,17 +16,17 @@
 
 ## What this is
 
-**Boundless PWA** is the web rewrite of **Boundless**, the owner's private book reader. The Flutter app lives in a separate repo/folder (`../Boundless`) — **never modify it**.
+**Boundless PWA** is the web rewrite of **Boundless**, the owner's personal book reader. The original Flutter app is archived locally outside this repo — **never treat this project as Flutter and do not look for a Flutter tree here**.
 
 | Item | Value |
 |------|--------|
-| Owner use | Personal only — not published anywhere |
+| Owner use | Personal library app; source is public on GitHub |
 | Stack | React 19 + TypeScript + Vite + Tailwind CSS v4 + `vite-plugin-pwa` + Dexie (IndexedDB) + Vitest |
 | Same stack pattern as | Anima PWA (`../Anima/web_pwa`) |
 | Platforms | Any modern browser; installable to desktop / Android home screen |
 | Version | `1.2.0` (1.0.0 = first baseline, all 5 phases owner-tested on phone, desktop and tablet with sync confirmed across all three on 2026-12-04; 1.1.0 = mass delete, remove-files-only, live import step readout; 1.2.0 = themes, fonts, sorts) |
-| GitHub | `https://github.com/jwarren9393/Boundless-PWA` (**private**) |
-| Hosting plan | Cloudflare Workers: the app is served by the GitHub-linked `boundless` Worker (`https://boundless.jakwanwwarren.workers.dev`); sync = Worker `boundless-sync` + R2 bucket `boundless-sync` (live since 2026-12-03) |
+| GitHub | `https://github.com/jwarren9393/Boundless` (**public**) |
+| Hosting plan | Cloudflare Workers: the app is served by the GitHub-linked `boundless` Worker (`https://boundless.<your-account>.workers.dev`); sync = Worker `boundless-sync` + R2 bucket `boundless-sync` (live since 2026-12-03) |
 
 **Core value:** one offline-first reader for **books the owner imports** — EPUB, TXT, PDF — with a fast, smooth reader, a well-organised library, an offline dictionary with series glossaries, and backup/sync that never needs a Boundless server.
 
@@ -37,10 +37,10 @@
 3. **Local-first and private.** No telemetry, no mandatory accounts, no Boundless backend. Nothing leaves the device unless the owner configures sync.
 4. **No native build toolchains.** No Flutter SDK, Gradle, keystores, or C++ — `npm` only.
 5. **No Google OAuth sync.** Sync = local JSON import/export (done) + optional Cloudflare R2 (Phase 4, **dormant until configured**).
-6. **Secrets never go in git or backups.** Sync token/passphrase live only in IndexedDB (`kv['sync-config']`) and are excluded from export (there is a test for this).
+6. **Secrets never go in git or backups.** Sync token/passphrase live only in IndexedDB (`kv['sync-config']`) and are excluded from export (there is a test for this). Personal `workers.dev` hostnames stay in gitignored `worker/allowed-origins.local`, not in committed configs or docs.
 7. **Reader performance is a headline feature.** No synchronous full-book layout on the UI thread; no work that depends on viewport resize while an overlay opens/closes (see Phase 2).
 8. Update the three living documents after meaningful work (table below).
-9. `docs/flutter-reference/` is a **read-only snapshot** of the Flutter app's docs. Mine it for behaviour; do not edit it and do not treat this project as Flutter.
+9. This is a **web-only** project. Do not add Flutter/Android/iOS toolchains or reintroduce Flutter reference docs into the public tree.
 
 ---
 
@@ -48,7 +48,7 @@
 
 | Document | Update when |
 |----------|-------------|
-| **`AGENTS.md`** | Status, roadmap checkboxes, decisions, machine notes, conventions |
+| **`AGENTS.md`** | Status, roadmap checkboxes, decisions, agent notes, conventions |
 | **`PROJECT_REFERENCE.md`** | Architecture, data model, screens, file tree, tests, changelog |
 | **`README.md`** | Anything user-visible: features, install/run notes, limits |
 
@@ -59,10 +59,10 @@ Header hygiene: bump **Last updated** (and test count) on documents you touch.
 ## Current status
 
 **Phase:** all 5 phases done — **version 1.2.0** (2026-12-04; 1.0.0 was the baseline). Owner tested phone, desktop and tablet; sync works across all three. Future work is owner-directed tweaks.
-**Last updated:** 2026-12-04
+**Last updated:** 2026-12-07
 **Tests:** 702 passing (`npm test`) · `npm run build` and `npm run lint` clean
 
-**Last agent action:** Built and hand-verified Phase 5. **Updates:** the service worker now runs in "prompt" mode — a new version downloads and waits; a bar says "A new version of Boundless is ready" and **Restart now** switches (hidden inside the reader). **Install:** the browser's install prompt is captured at start-up; Settings → App has an Install button (or per-browser instructions) and the version. **Storage nudge** for unprotected libraries. **Error boundaries** (whole app, plus per screen so the nav survives). **Big libraries:** the library renders 96 books at a time (IntersectionObserver + "Show more"; Shelves pages by whole author); checked with 3,000 generated books. **Keyboard:** one shortcut list (`src/shortcuts.ts`) shown in Settings and the reader's `?` sheet; new keys `[` `]` `+` `-` `F` `?`, library `/` and Esc. **Accessibility:** skip link, nav landmarks, page titles, focus into dialogs/sheets, 4 low-contrast colour tokens fixed and guarded by `src/theme/contrast.test.ts`. **Hosting:** `public/_headers`, `docs/deploy-cloudflare-pages.md`, `docs/testing-checklist.md`. Verified in Chrome on a production build: service worker active, 26/26 precache entries cached, no installability errors, **offline cold start with the server stopped works**, and the full update flow (new build → banner → Restart now → new version, banner gone). **Not verified (no phone / Cloudflare account here):** the Android install flow, iOS, and real Cloudflare sync from Phase 4.
+**Last agent action:** Public-repo hygiene (2026-12-07). Scrubbed personal `*.workers.dev` hostnames from committed configs/docs; live CORS origins now live in gitignored `worker/allowed-origins.local` and are applied by `npm run deploy:sync`. Removed tracked Vitest JSON output and `docs/flutter-reference/`. Hardened `.gitignore`. Updated GitHub references to public `jwarren9393/Boundless`.
 ### What works today
 
 - App shell with responsive nav (side rail on desktop, bottom tabs on phones), 10 app themes (System + 9 colour schemes, picked from swatches) without flash on load
@@ -94,9 +94,9 @@ Nothing on the roadmap. Remaining work is the owner's testing (`docs/testing-che
 
 - **Brave on Android installs a home-screen shortcut only (browser limitation, not the app).** Android makes an app-drawer install (WebAPK) only in Chrome with Google Play services, or Samsung Internet on Samsung phones. Brave has no minting server ([brave-browser#7357](https://github.com/brave/brave-browser/issues/7357)). Desktop Brave is fine. The Settings → App help text now says to use Chrome on Android. Browsers keep separate storage, so a Chrome copy starts with its own library and sync settings.
 
-- **Wrong Worker address on Android (2026-12-03, fixed in code).** The phone's Worker address was the app's own address (`boundless.<name>.workers.dev`), not `boundless-sync.<name>.workers.dev`. The app's web page answers any path with 200, so "Test connection" said "Connected" and Sync failed with an ETag message. `ping` now requires the Worker's JSON reply and the messages name the address. **Owner fix on the phone:** set Worker address to `https://boundless-sync.jakwanwwarren.workers.dev`, Save, Sync now.
+- **Wrong Worker address on Android (2026-12-03, fixed in code).** The phone's Worker address was the app's own address (`boundless.<name>.workers.dev`), not `boundless-sync.<name>.workers.dev`. The app's web page answers any path with 200, so "Test connection" said "Connected" and Sync failed with an ETag message. `ping` now requires the Worker's JSON reply and the messages name the address. **Owner fix on the phone:** set Worker address to `https://boundless-sync.<your-account>.workers.dev`, Save, Sync now.
 
-- **Sync Worker is live on Cloudflare (2026-12-03).** Worker `boundless-sync` (`https://boundless-sync.jakwanwwarren.workers.dev`), R2 bucket `boundless-sync` bound as `BUCKET`, token stored as the Cloudflare secret `SYNC_TOKEN`, `ALLOWED_ORIGIN` = localhost plus the deployed app. Checked by hand: `/ping` returns 401 without the token and 200 with it; the CORS header echoes the app origin. **Still to confirm:** the first real upload from the deployed app (Settings → Cloud sync → Sync now on `boundless.jakwanwwarren.workers.dev`), and a second device. Before go-live it was tested in-process (fake R2 bucket with the same conditional-write semantics) and through `scripts/dev-sync-server.mjs`.
+- **Sync Worker is live on Cloudflare (2026-12-03).** Worker `boundless-sync` (`https://boundless-sync.<your-account>.workers.dev`), R2 bucket `boundless-sync` bound as `BUCKET`, token stored as the Cloudflare secret `SYNC_TOKEN`, `ALLOWED_ORIGIN` = localhost plus the deployed app (kept in gitignored `worker/allowed-origins.local`, applied by `npm run deploy:sync`). Checked by hand: `/ping` returns 401 without the token and 200 with it; the CORS header echoes the app origin. **Still to confirm:** the first real upload from the deployed app (Settings → Cloud sync → Sync now on `boundless.<your-account>.workers.dev`), and a second device. Before go-live it was tested in-process (fake R2 bucket with the same conditional-write semantics) and through `scripts/dev-sync-server.mjs`.
 - **Android import speed (open, 2026-12-03).** The phone's folder (internal storage) imported about 3 minutes per book; the PC imported 89 EPUBs in about 15 seconds. Cause not yet known. The import summary now has *Timing details* (per-step averages, background time, slowest book). Re-test with a few new files in a new folder, keeping the screen on, and read the numbers. Re-importing books already in the library is fast by design (it skips them), so test with new files.
   **Update 2026-12-04:** it happened again on a *fresh Chrome install* on the phone (stuck at 3 of 89 for minutes; screen on), after which the Library screen showed nothing at all; killing and reopening the app made the same import run at normal speed (glossaries were already installed by then). The tablet's fresh Chrome install took ~30 s. Cause still unknown; the suspect is first-launch contention (glossary seeding of ~27k terms and the launch sync running during the import) or phone memory pressure. The Library screen's own code always draws its heading and Add buttons, so a blank screen is not that component failing on its own. **Built to find it:** the progress panel now shows the step (reading / checking / opening + cover / saving) and a live seconds counter for the current book. **Fixed on the way:** import progress lived inside the Library screen, so leaving the screen mid-import hid it and allowed a second import to start; it now lives in a shared store (`useImporter.ts`). **Next time it stalls:** note the step, the seconds and the file name shown.
 - Sync moves **details only**. A new device shows the books as "file missing" until the owner imports the same files (progress is then re-attached automatically).
@@ -174,7 +174,8 @@ Pause after each phase and summarize before moving on.
 | 2026-12-01 | Dev service worker disabled (`devOptions.enabled: false`) | Avoids stale-cache confusion while developing; installability verified on built output |
 | 2026-12-01 | Replace-mode restore also deletes books not in the backup (and their stored files) | "Replace" must mean replace; UI asks for confirmation. Merge is the default |
 | 2026-12-01 | Dev server port **5174** / preview **4174** | Avoids clashing with Anima PWA (5173 / 4173) |
-| 2026-12-02 | GitHub repo `jwarren9393/Boundless-PWA` is **private** | Personal project, not published anywhere (product rule) |
+| 2026-12-02 | GitHub repo started as private `Boundless-PWA`; later renamed to public `jwarren9393/Boundless` (2026-12) | Source can be public; personal hostnames, tokens and machine paths must stay out of git |
+| 2026-12-07 | Live app CORS origins live in gitignored `worker/allowed-origins.local`; `npm run deploy:sync` injects `ALLOWED_ORIGIN` | Keeps personal `workers.dev` subdomains out of the public repo while deploys stay one command |
 | 2026-12-02 | Pagination = **CSS multi-columns** (`column-width` = page width, fixed height); a page turn is a `translate3d` | The browser does the layout natively and fast; no hand-written text measuring. Position is read back with Range rects (`layoutDom.ts`) |
 | 2026-12-02 | A chapter renders **one ~24k-character section at a time** (`buildSections`); paragraphs over 4000 chars are split | Keeps layout cost bounded for huge chapters (e.g. a whole TXT novel in one chapter); the UI never lays out the entire book |
 | 2026-12-02 | Reading "anchor" (first character of the page) changes **only on page turns / jumps, never on resize** | Resize, font change, or menu show/hide re-lays out but keeps your place |
@@ -217,7 +218,7 @@ Pause after each phase and summarize before moving on.
 | 2026-12-03 | `Sheet` focuses itself on open but does **not** restore focus on close | A focused menu button would turn the reader's Space key into "click that button" |
 | 2026-12-03 | `public/_headers` for Cloudflare Pages: `index.html`/`sw.js`/manifest `no-cache`, `/assets/*` immutable | The hashed assets cache forever while a new version is still noticed |
 | 2026-12-03 | The Worker is **plain JS** (`worker/sync-worker.js`, no build) with hand-written `.d.ts` so tests can import it; `worker/fake-r2.js` is a test/dev-only in-memory bucket. Tests run the real Worker in-process via an injected `fetch` | Owner can paste the file straight into the Cloudflare dashboard; the code that ships is the code that is tested |
-| 2026-12-03 | Sync Worker deployed with **Wrangler** from `worker/wrangler.toml` (committed, no secrets); the token is a Cloudflare secret set with `wrangler secret put`; `ALLOWED_ORIGIN` lists every address the app is opened from (localhost and the deployed `boundless` Worker) | One command redeploys; the token survives redeploys; a missing origin is the most common sync failure |
+| 2026-12-03 | Sync Worker deployed with **Wrangler** from `worker/wrangler.toml` (committed, no secrets); the token is a Cloudflare secret set with `wrangler secret put`; `ALLOWED_ORIGIN` is injected at deploy time from `worker/allowed-origins.local` via `npm run deploy:sync` | One command redeploys; the token survives redeploys; a missing origin is the most common sync failure; personal hostnames stay off GitHub |
 | 2026-12-03 | The app is hosted by the GitHub-linked Worker `boundless` (workers.dev), in the same Cloudflare account as sync | One account instead of two; the Pages guide stays as an alternative |
 
 ---
@@ -232,7 +233,7 @@ The owner works like a Flutter project, except the "build" is the website:
 4. The push is the release: the `boundless` Worker (linked to GitHub) publishes the site. **Confirm this after each push** in the Worker's Deployments list (`npx wrangler deployments list --name boundless`). Not yet confirmed as of 2026-12-03.
 5. Installed copies (phone, desktop) show the "new version ready" bar; the owner presses **Restart now**.
 
-There are no Android or desktop release builds. The installed app is the website. The sync Worker is deployed by hand, not by the GitHub link: `npx wrangler deploy -c worker/wrangler.toml` (only needed when `worker/` changes or `ALLOWED_ORIGIN` changes).
+There are no Android or desktop release builds. The installed app is the website. The sync Worker is deployed by hand, not by the GitHub link: `npm run deploy:sync` (only needed when `worker/` changes or the local allow-list changes).
 
 ## Key commands
 
@@ -243,28 +244,27 @@ npm test           # vitest (702 tests)
 npm run build      # tsc -b && vite build  (also generates the service worker)
 npm run preview    # serve the built app at http://localhost:4174 (use this to check install/offline)
 npm run lint       # oxlint
-# deploy the live sync Worker (after `npx wrangler login` once per PC; token is a secret and survives redeploys):
-npx wrangler deploy -c worker/wrangler.toml
+# deploy the live sync Worker (after `npx wrangler login` once per PC; reads worker/allowed-origins.local):
+npm run deploy:sync
 # set or rotate the sync token (never put it in a file):
 npx wrangler secret put SYNC_TOKEN --name boundless-sync
 # try cloud sync on this PC without Cloudflare (real Worker script + fake bucket; token "dev-token"):
 node scripts/dev-sync-server.mjs   # http://localhost:8787 — then `npm run dev -- --host` and open localhost:5174 AND http://<LAN-IP>:5174 as two "devices"
-# make an installable dictionary pack from the Flutter database (Node 22+):
-node scripts/convert-dictionary.mjs "..\Boundless\assets\dictionary\boundless-dictionary.db.gz" dictionary.ndjson.gz
+# make an installable dictionary pack from a Boundless dictionary SQLite file (Node 22+):
+node scripts/convert-dictionary.mjs path/to/boundless-dictionary.db.gz dictionary.ndjson.gz
 ```
 
 ---
 
-## Machine notes (this PC — Windows host Jay)
+## Agent notes
 
-- Node **26.14.0**, npm **11.21.3** (verified 2026-12-01). No other toolchains needed.
-- Repo folder: `C:\Users\Jay\Git and Cursor\Git Repos\Boundless-PWA` — git repo on branch `main`, remote `origin` = `https://github.com/jwarren9393/Boundless-PWA` (private; `gh` is authenticated as `jwarren9393`).
+- Node **26.x** / npm **11.x** on the owner's Windows PC (verified 2026-12-01). No other toolchains needed.
+- Remote: `origin` = `https://github.com/jwarren9393/Boundless` (public), branch `main`.
 - Line endings are mixed (LF and CRLF) and there is no `.gitattributes`; edit with tools that preserve them.
 - happy-dom tests cannot do real layout; reader layout was verified by hand in Chrome. Re-check by hand after changing `TextReader.tsx` / reader CSS.
-- Flutter original (read-only, do not touch): `C:\Users\Jay\Git and Cursor\Git Repos\Boundless`
 - Shell is PowerShell: chain commands with `;`, not `&&`.
-- Cloudflare: `npx wrangler login` done on this PC on 2026-12-03 (Wrangler 4.171.0 via `npx`). The Cloudflare MCP server is connected in Cursor through a user-level config (`C:\Users\Jay\.cursor\mcp.json`), so nothing Cloudflare-related is in the repo. Cloudflare secrets cannot be read back; the token lives in the owner's password manager and in each device's browser.
-- **Careful with the Cursor browser's copy of the app at `localhost:5174`:** it holds the owner's real library details and has **cloud sync switched on with the real token**, so deleting or editing books there changes the real cloud library and every device. For destructive or bulk manual checks use a throwaway origin with its own empty database and no sync: `npx vite --port 5180 --strictPort --bypass-lock` (then Settings → Developer → "Add demo books" / "Add 3,000 test books"), and stop that server afterwards.
+- Cloudflare login is local to the PC (`npx wrangler login`). Secrets cannot be read back; the sync token lives in the owner's password manager and in each device's browser. Live app origins for CORS stay in gitignored `worker/allowed-origins.local`.
+- **Careful with the Cursor browser's copy of the app at `localhost:5174`:** it may hold the owner's real library and have cloud sync on with the real token, so deleting or editing books there changes the real cloud library and every device. For destructive or bulk manual checks use a throwaway origin with its own empty database and no sync: `npx vite --port 5180 --strictPort --bypass-lock` (then Settings → Developer → "Add demo books" / "Add 3,000 test books"), and stop that server afterwards.
 
 ---
 
@@ -300,5 +300,6 @@ node scripts/convert-dictionary.mjs "..\Boundless\assets\dictionary\boundless-di
 | [`AGENTS.md`](AGENTS.md) | This file |
 | [`PROJECT_REFERENCE.md`](PROJECT_REFERENCE.md) | Technical encyclopedia + Flutter feature carry-over matrix |
 | [`README.md`](README.md) | User-facing overview |
-| [`docs/cloudflare-sync-setup.md`](docs/cloudflare-sync-setup.md) | Beginner step-by-step: R2 bucket + Worker + app settings (+ troubleshooting) |`n| [`docs/deploy-cloudflare-pages.md`](docs/deploy-cloudflare-pages.md) | Put the app on an https address (needed for Android install) |`n| [`docs/testing-checklist.md`](docs/testing-checklist.md) | The owner's manual test list for install / offline / update / sync / reader |
-| [`docs/flutter-reference/`](docs/flutter-reference/) | Read-only copy of the Flutter app's docs (feature/domain reference) |
+| [`docs/cloudflare-sync-setup.md`](docs/cloudflare-sync-setup.md) | Beginner step-by-step: R2 bucket + Worker + app settings (+ troubleshooting) |
+| [`docs/deploy-cloudflare-pages.md`](docs/deploy-cloudflare-pages.md) | Put the app on an https address (needed for Android install) |
+| [`docs/testing-checklist.md`](docs/testing-checklist.md) | The owner's manual test list for install / offline / update / sync / reader |

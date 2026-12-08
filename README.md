@@ -98,8 +98,8 @@ To try the reader: open the library, click **Add books** (or drag files onto the
 
 The series glossaries come with the app. The full **English dictionary** is large, so you add it yourself once:
 
-1. Run the converter on the Boundless (Flutter) dictionary database:
-   `node scripts/convert-dictionary.mjs "..\Boundless\assets\dictionary\boundless-dictionary.db.gz" dictionary.ndjson.gz` (needs Node 22 or newer; takes about 20 seconds and writes a ~26 MB file).
+1. Run the converter on a Boundless dictionary SQLite file (from the archived Flutter app, if you have it):
+   `node scripts/convert-dictionary.mjs path/to/boundless-dictionary.db.gz dictionary.ndjson.gz` (needs Node 22 or newer; takes about 20 seconds and writes a ~26 MB file).
 2. In the app: Settings → Dictionary & glossaries → **Install a dictionary pack…** and choose that file. Installing 940,825 words takes about a minute, once; the app stays usable meanwhile. After that, look-ups are instant and work offline.
 
 You can also make your own pack: a text file with one JSON object per line (first line is a header) — the format is shown in the same Settings screen under "How do I make a dictionary pack?".
@@ -110,7 +110,7 @@ Series glossaries are adapted from Fictionaries StarDict packs (GFDL 1.3), thems
 
 ### Cloud sync (optional)
 
-Sync is **off** until you do three things: create a free R2 bucket and deploy the small Worker (`worker/sync-worker.js`, with the command-line steps in the guide), enter its address and your secret token in **Settings → Cloud sync**, and tick **Turn sync on**. The step-by-step guide is [`docs/cloudflare-sync-setup.md`](docs/cloudflare-sync-setup.md).
+Sync is **off** until you do three things: create a free R2 bucket and deploy the small Worker (`npm run deploy:sync`, which reads gitignored `worker/allowed-origins.local`), enter its address and your secret token in **Settings → Cloud sync**, and tick **Turn sync on**. The step-by-step guide is [`docs/cloudflare-sync-setup.md`](docs/cloudflare-sync-setup.md).
 
 - **What syncs:** library details, reading position, bookmarks, tags, deletions and settings — merged "newest change wins", the same rules as importing a backup. **Not** the book files: on a new device add the same files and your progress attaches.
 - **When it runs:** when the app opens, when you come back to it, when the connection returns, and shortly after you close a book — or press **Sync now**.
@@ -134,11 +134,11 @@ React 19 · TypeScript · Vite · Tailwind CSS · `vite-plugin-pwa` · Dexie (In
 
 | Document | Audience | Purpose |
 |----------|----------|---------|
-| [`AGENTS.md`](AGENTS.md) | Coding agents | Status, roadmap, decisions, machine notes |
+| [`AGENTS.md`](AGENTS.md) | Coding agents | Status, roadmap, decisions, agent notes |
 | [`PROJECT_REFERENCE.md`](PROJECT_REFERENCE.md) | Agents + external AI | Technical encyclopedia, Flutter→PWA feature matrix |
 | [`README.md`](README.md) | You | This file |
 
-The original Flutter app's docs are kept, read-only, in [`docs/flutter-reference/`](docs/flutter-reference/).
+Source: [`github.com/jwarren9393/Boundless`](https://github.com/jwarren9393/Boundless).
 
 ---
 
@@ -154,4 +154,4 @@ The original Flutter app's docs are kept, read-only, in [`docs/flutter-reference
 
 ## License
 
-Private project — all rights reserved.
+All rights reserved.

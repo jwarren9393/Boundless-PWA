@@ -18,23 +18,26 @@ The browser never holds an R2 key. It only knows the Worker's address and a secr
 | Thing | Value |
 |---|---|
 | R2 bucket | `boundless-sync` (bound to the Worker as `BUCKET`) |
-| Sync Worker | `boundless-sync` → `https://boundless-sync.jakwanwwarren.workers.dev` |
+| Sync Worker | `boundless-sync` → `https://boundless-sync.<your-account>.workers.dev` |
 | Token | Cloudflare secret `SYNC_TOKEN` (not stored in git or in this repo). Your saved copy is in your password manager |
-| Allowed origins | `http://localhost:5174` (dev) and `https://boundless.jakwanwwarren.workers.dev` (the deployed app) |
-| Config file | [`worker/wrangler.toml`](../worker/wrangler.toml) (committed; contains no secrets) |
+| Allowed origins | Kept in gitignored `worker/allowed-origins.local` (live app + localhost). Deployed with `npm run deploy:sync` |
+| Config file | [`worker/wrangler.toml`](../worker/wrangler.toml) (committed; contains no secrets or personal hostnames) |
 | App host | The `boundless` Worker, which serves the app. **Do not delete it.** |
 
-**If you ever change the app's address**, add it to `ALLOWED_ORIGIN` in `worker/wrangler.toml` (comma-separated, no trailing slash) and redeploy (see below). Otherwise the app shows "Could not reach the sync server".
+**If you ever change the app's address**, add it to `worker/allowed-origins.local` (one origin per line, no trailing slash) and run `npm run deploy:sync`. Otherwise the app shows "Could not reach the sync server".
 
 ### Redeploy the Worker (after changing the config)
 
 From the repo folder, after `npx wrangler login` (once per PC):
 
 ```powershell
-npx wrangler deploy -c worker/wrangler.toml
+# First time on this PC: copy the example and put your live app URL in it
+copy worker\allowed-origins.local.example worker\allowed-origins.local
+# Edit worker/allowed-origins.local, then:
+npm run deploy:sync
 ```
 
-The token is a secret and survives redeploys. Redeploying does not change it.
+`npm run deploy:sync` reads your local allow-list and uploads it as `ALLOWED_ORIGIN`. The token is a secret and survives redeploys. Redeploying does not change it.
 
 ### Change the token (only if you lose it or think it leaked)
 
@@ -55,23 +58,24 @@ You need a free Cloudflare account. R2 asks for a payment method when you first 
 **Command line (what the project uses):**
 
 1. Create the bucket: `npx wrangler r2 bucket create boundless-sync`
-2. Check [`worker/wrangler.toml`](../worker/wrangler.toml). It names the Worker, the bucket binding and `ALLOWED_ORIGIN`.
-3. Deploy: `npx wrangler deploy -c worker/wrangler.toml`
-4. Set the token (make up a long random one, 24+ characters, or use your password manager's generator):
+2. Check [`worker/wrangler.toml`](../worker/wrangler.toml). It names the Worker and the bucket binding.
+3. Copy `worker/allowed-origins.local.example` → `worker/allowed-origins.local` and replace `<your-account>` with your Cloudflare workers.dev subdomain (plus keep the localhost lines).
+4. Deploy: `npm run deploy:sync`
+5. Set the token (make up a long random one, 24+ characters, or use your password manager's generator):
    `npx wrangler secret put SYNC_TOKEN --name boundless-sync`
-5. Note the address printed at the end of the deploy (`https://boundless-sync.<your-name>.workers.dev`).
+6. Note the address printed at the end of the deploy (`https://boundless-sync.<your-account>.workers.dev`).
 
 **Dashboard (no command line):**
 
 1. Dashboard → **R2 Object Storage** → **Create bucket** → `boundless-sync`. Do not make it public.
 2. Dashboard → **Workers & Pages** → **Create** → **Create Worker** → name it `boundless-sync` → **Deploy**, then **Edit code**. Replace everything with the entire contents of [`worker/sync-worker.js`](../worker/sync-worker.js) and deploy.
 3. Worker → **Settings** → **Bindings** → **Add** → **R2 bucket**. Variable name `BUCKET`, bucket `boundless-sync`.
-4. Worker → **Settings** → **Variables and Secrets**: add a **Secret** `SYNC_TOKEN`, and a Text variable `ALLOWED_ORIGIN` (for example `http://localhost:5174,https://boundless.jakwanwwarren.workers.dev`). Deploy again.
+4. Worker → **Settings** → **Variables and Secrets**: add a **Secret** `SYNC_TOKEN`, and a Text variable `ALLOWED_ORIGIN` (for example `http://localhost:5174,https://boundless.<your-account>.workers.dev`). Deploy again.
 
 ### Part 2 — In Boundless (each device)
 
 1. **Settings → Cloud sync.**
-2. Paste the **Worker address** (`https://boundless-sync.jakwanwwarren.workers.dev`) and your **token**.
+2. Paste the **Worker address** (`https://boundless-sync.<your-account>.workers.dev`) and your **token**.
 3. *(Optional)* type a **passphrase**. With a passphrase your library is encrypted on the device before upload (AES-256-GCM; key from your passphrase with PBKDF2-SHA-256), so the cloud only holds scrambled bytes. **Use the same passphrase on every device.** If you forget it, the cloud copy cannot be recovered. The libraries on your devices are not affected.
 4. Press **Test connection**. It should say "Connected".
 5. Tick **Turn sync on**, press **Save**, then **Sync now**.
@@ -109,10 +113,11 @@ Two different addresses are two separate "devices" (separate storage). Use `http
 | Message / symptom | What to check |
 |---|---|
 | "The sync server rejected the access token" | The token in the app must match the `SYNC_TOKEN` secret exactly (no spaces). If unsure, change it (see "Change the token" above) and update every device. |
-| "Could not reach the sync server" | Usually `ALLOWED_ORIGIN` does not include the address you are opening Boundless from. Check `worker/wrangler.toml`, redeploy, and reload the app. Also check the Worker address is correct and you have internet. |
+| "Could not reach the sync server" | Usually `ALLOWED_ORIGIN` does not include the address you are opening Boundless from. Update `worker/allowed-origins.local`, run `npm run deploy:sync`, and reload the app. Also check the Worker address is correct and you have internet. |
 | "did not recognise the request" | The address is not the Worker (it should end in `.workers.dev` or be your custom domain). |
-| "The Worker is not set up yet" | The `BUCKET` binding or the `SYNC_TOKEN` secret is missing. Redeploy with `npx wrangler deploy -c worker/wrangler.toml` and set the secret. |
-| "did not send a version tag (ETag)" or "The address is not the sync Worker" | The Worker address in the app is wrong. It must be the **sync** Worker (`https://boundless-sync.<your-name>.workers.dev`), not the app's own address (`https://boundless.<your-name>.workers.dev`). Fix it in Settings → Cloud sync, press Save, then Sync now. If the address is right, redeploy the latest `worker/sync-worker.js` and check `ALLOWED_ORIGIN`. || "The library in the cloud is encrypted" / "Could not decrypt" | Enter the passphrase used on the other device (exactly, including capitals). |
+| "The Worker is not set up yet" | The `BUCKET` binding or the `SYNC_TOKEN` secret is missing. Redeploy with `npm run deploy:sync` and set the secret. |
+| "did not send a version tag (ETag)" or "The address is not the sync Worker" | The Worker address in the app is wrong. It must be the **sync** Worker (`https://boundless-sync.<your-account>.workers.dev`), not the app's own address (`https://boundless.<your-account>.workers.dev`). Fix it in Settings → Cloud sync, press Save, then Sync now. If the address is right, redeploy the latest `worker/sync-worker.js` and check `ALLOWED_ORIGIN`. |
+| "The library in the cloud is encrypted" / "Could not decrypt" | Enter the passphrase used on the other device (exactly, including capitals). |
 | "Another device kept changing the cloud library" | Rare; just press Sync now again. |
 
 ## Security notes
@@ -120,3 +125,4 @@ Two different addresses are two separate "devices" (separate storage). Use `http
 - The token is the only thing protecting the file. Treat it like a password and use a long random one. It is stored only in each browser's IndexedDB. It is never in backups and never in git.
 - Use a passphrase if you do not want Cloudflare (or anyone who got the token) to be able to read your book titles and reading history.
 - The Worker only accepts JSON, only at `/library`, and compares the token in constant time.
+- Your live app hostname stays in `worker/allowed-origins.local` on your PC (gitignored). It is not committed to GitHub.

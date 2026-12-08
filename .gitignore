@@ -7,6 +7,7 @@ node_modules
 dist
 dist-ssr
 dev-dist
+build
 *.local
 
 # Editor / OS
@@ -22,6 +23,20 @@ dev-dist
 .env.*
 !.env.example
 
-# Cloudflare Worker local secrets
+# Cloudflare Worker local secrets / state
 .dev.vars
+.wrangler
 worker/.wrangler
+worker/allowed-origins.local
+
+# Flutter leftovers (this repo is web-only)
+.dart_tool
+
+# Vitest / test artifacts
+.vitest
+
+# Dictionary convert output and other app backups (never commit)
+dictionary.ndjson*
+*.ndjson.gz
+*.anima-backup
+*.tagline.json

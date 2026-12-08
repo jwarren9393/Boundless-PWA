@@ -1,6 +1,7 @@
 # Template only. The real config the project uses is worker/wrangler.toml (copy this file there
 # if you ever start from scratch). Deploy with:
-#   npx wrangler deploy -c worker/wrangler.toml
+#   npm run deploy:sync
+# which reads worker/allowed-origins.local for ALLOWED_ORIGIN (see allowed-origins.local.example).
 # Set the token once (never put it in this file):
 #   npx wrangler secret put SYNC_TOKEN --name boundless-sync
 
@@ -12,7 +13,7 @@ compatibility_date = "2026-01-01"
 binding = "BUCKET"
 bucket_name = "boundless-sync"
 
-[vars]
-# Every address you open Boundless from, comma-separated, no trailing slash.
-ALLOWED_ORIGIN = "http://localhost:5174,https://boundless.jakwanwwarren.workers.dev"
+# ALLOWED_ORIGIN is set at deploy time from worker/allowed-origins.local
+# (or localhost-only if that file is missing). Do not put your personal
+# workers.dev subdomain in this committed file.
 # OBJECT_KEY = "boundless-library.json"
